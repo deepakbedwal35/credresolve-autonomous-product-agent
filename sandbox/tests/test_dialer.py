@@ -46,3 +46,11 @@ def test_agent_queue_orders_by_overdue(conn):
     queue = agent_queue(conn, 1)
     assert [r["id"] for r in queue] == [1, 3]
     assert queue[1]["attempts"] == 1
+
+
+def test_agent_queue_includes_never_called_customers(conn):
+    place_call(conn, 1, 3, at("10:00"))
+    first = agent_queue(conn, 1)[0]
+    assert first["id"] == 1
+    assert first["attempts"] == 0
+    assert first["last_attempt"] is None

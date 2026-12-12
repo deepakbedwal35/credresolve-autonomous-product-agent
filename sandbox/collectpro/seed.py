@@ -87,8 +87,9 @@ def seed() -> dict:
             else:
                 ts = _rand_ts(day, 18.5, 24.0)       # 00:00-05:30 IST next day
             status = RNG.choices(["SUCCESS", "FAILED", "REFUNDED"], [0.88, 0.08, 0.04])[0]
-            channel = RNG.choice(["UPI", "UPI", "NETBANKING", "CARD", "FIELD_CASH"])
-            payments.append((cust[0], cust[7], RNG.randint(500, 25_000) * 100, status, channel, format_utc(ts)))
+            channel = RNG.choice(["UPI", "UPI", "NETBANKING", "CARD", "FIELD_CASH", "WEB_PORTAL"])
+            agent_id = None if channel == "WEB_PORTAL" else cust[7]   # self-serve: no agent (BR-005)
+            payments.append((cust[0], agent_id, RNG.randint(500, 25_000) * 100, status, channel, format_utc(ts)))
     conn.executemany(
         "INSERT INTO payments (customer_id, agent_id, amount_paise, status, channel, paid_at) VALUES (?, ?, ?, ?, ?, ?)",
         payments,
