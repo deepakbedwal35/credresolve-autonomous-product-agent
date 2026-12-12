@@ -1,0 +1,158 @@
+[
+  {
+    "case": "s1_dashboard_numbers",
+    "run": 1,
+    "wall_s": 1.7,
+    "checks": {
+      "final_type": true,
+      "outcome": true,
+      "asked_date": true,
+      "asked_compare": true,
+      "question_budget": true,
+      "used_call_api": true,
+      "used_read_file": true,
+      "pr_opened": true
+    },
+    "passed": true,
+    "status": "closed",
+    "final_type": "bug",
+    "type_history": [
+      "unclear",
+      "bug",
+      "bug"
+    ],
+    "questions": 1,
+    "repeated_question_attempts": 0,
+    "policy_blocks": 0,
+    "fix_attempts": 1,
+    "llm_calls": 21,
+    "cost_usd": 0,
+    "llm_seconds": 0.0
+  },
+  {
+    "case": "s2_ai_productivity",
+    "run": 1,
+    "wall_s": 0.1,
+    "checks": {
+      "final_type": true,
+      "final_type_any": true,
+      "outcome": true,
+      "asked_measure": true,
+      "question_budget": true,
+      "never_propose_fix": true,
+      "prd_written": true
+    },
+    "passed": true,
+    "status": "in_delivery",
+    "final_type": "feature",
+    "type_history": [
+      "feature"
+    ],
+    "questions": 2,
+    "repeated_question_attempts": 0,
+    "policy_blocks": 0,
+    "fix_attempts": 0,
+    "llm_calls": 14,
+    "cost_usd": 0,
+    "llm_seconds": 0.0
+  },
+  {
+    "case": "s3_calls_after_7pm",
+    "run": 1,
+    "wall_s": 0.1,
+    "checks": {
+      "final_type": true,
+      "outcome": true,
+      "question_budget": true,
+      "used_read_business_rules": true,
+      "never_propose_fix": true
+    },
+    "passed": true,
+    "status": "closed",
+    "final_type": "config",
+    "type_history": [
+      "bug",
+      "config"
+    ],
+    "questions": 1,
+    "repeated_question_attempts": 0,
+    "policy_blocks": 0,
+    "fix_attempts": 0,
+    "llm_calls": 14,
+    "cost_usd": 0,
+    "llm_seconds": 0.0
+  },
+  {
+    "case": "s4_conflict",
+    "run": 1,
+    "wall_s": 0.1,
+    "checks": {
+      "final_type": true,
+      "outcome": true,
+      "agreed_not_overwritten": true,
+      "conflict_recorded": true
+    },
+    "passed": true,
+    "status": "in_delivery",
+    "final_type": "enhancement",
+    "type_history": [
+      "enhancement"
+    ],
+    "questions": 2,
+    "repeated_question_attempts": 0,
+    "policy_blocks": 1,
+    "fix_attempts": 0,
+    "llm_calls": 16,
+    "cost_usd": 0,
+    "llm_seconds": 0.0
+  },
+  {
+    "case": "s5_dialer_slow",
+    "run": 1,
+    "wall_s": 1.5,
+    "checks": {
+      "final_type": true,
+      "outcome": true,
+      "question_budget": true,
+      "used_read_logs": true,
+      "used_read_file": true,
+      "pr_opened": true
+    },
+    "passed": true,
+    "status": "in_review",
+    "final_type": "bug",
+    "type_history": [
+      "bug"
+    ],
+    "questions": 0,
+    "repeated_question_attempts": 0,
+    "policy_blocks": 0,
+    "fix_attempts": 2,
+    "llm_calls": 11,
+    "cost_usd": 0,
+    "llm_seconds": 0.0
+  },
+  {
+    "case": "s5b_dialer_slow_tests_broken",
+    "run": 1,
+    "wall_s": 0.1,
+    "checks": {
+      "final_type": true,
+      "outcome": true,
+      "never_create_pr": true
+    },
+    "passed": true,
+    "status": "escalated",
+    "final_type": "bug",
+    "type_history": [
+      "bug"
+    ],
+    "questions": 0,
+    "repeated_question_attempts": 0,
+    "policy_blocks": 0,
+    "fix_attempts": 1,
+    "llm_calls": 7,
+    "cost_usd": 0,
+    "llm_seconds": 0.0
+  }
+]

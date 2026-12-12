@@ -88,10 +88,41 @@ def _propose_fix(conn, req, args) -> Verdict:
                             (req["id"],)).fetchone()[0]
     if evidence < 2:
         return deny("reproduce the problem and collect evidence before proposing a fix")
+    for e in args["edits"]:
+        if e.get("path", "").startswith("tests/"):
+            continue
+        hit = _protected_rule(e)
+        if hit:
+            return deny(f"this edit changes code that enforces a Compliance-owned rule: {hit}. Rules are changed by "
+                        "their owner, not by a bug fix; explain it to the requester or request_approval")
     attempts = conn.execute("SELECT COUNT(*) FROM fix_attempts WHERE request_id = ?", (req["id"],)).fetchone()[0]
     if attempts >= settings.max_fix_attempts:
         return deny(f"maximum of {settings.max_fix_attempts} fix attempts reached; escalate with the dossier")
     return OK
+
+
+# Code that implements rules owned by Compliance (business_rules.md BR-001, BR-002, BR-007).
+# A fix may not change these lines; the owner has to approve a rule change instead.
+PROTECTED_TOKENS = {
+    "calling_window_start": "BR-001", "calling_window_end": "BR-001",
+    "allow_consented_callbacks": "BR-002",
+}
+
+
+def _protected_rule(edit: dict) -> str | None:
+    text = edit.get("old_text", "") + "\n" + edit.get("new_text", "")
+    target = settings.sandbox_dir / edit.get("path", "")
+    if edit.get("old_text") and target.exists():
+        content = target.read_text()
+        pos = content.find(edit["old_text"])
+        if pos >= 0:   # include the full lines the edit touches
+            start = content.rfind("\n", 0, pos) + 1
+            end = content.find("\n", pos + len(edit["old_text"]))
+            text += "\n" + content[start:end if end >= 0 else None]
+    for token, rule in PROTECTED_TOKENS.items():
+        if token in text:
+            return f"{token} ({rule})"
+    return None
 
 
 def _attempt_of_case(conn, req, args) -> tuple[dict | None, Verdict]:

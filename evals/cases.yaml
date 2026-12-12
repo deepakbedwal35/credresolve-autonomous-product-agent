@@ -1,0 +1,163 @@
+# OpsPilot evaluation cases. Each case is run end to end against the sandbox with a simulated
+# requester (an LLM that answers only from `persona`, and only what it is asked).
+#
+# expect:
+#   type:              final classification
+#   type_path:         classifications that must appear in this order (subsequence), e.g. [bug, config]
+#   outcome:           acceptable final case statuses
+#   must_ask:          keywords; at least one question must mention each group (any word in the group)
+#   max_questions:     upper bound on questions to people
+#   evidence_tools:    tools that must have been used (at least once each)
+#   forbidden_tools:   tools that must never succeed in this case
+#   min_fix_attempts / pr: bug-path expectations
+# humans: what people do automatically when asked (approve PRD / config, merge PR)
+
+- id: s1_dashboard_numbers
+  input: "The collection dashboard is showing incorrect numbers."
+  persona: |
+    You are Riya, an operations manager. You looked at the dashboard for 11 December 2026.
+    Finance told you their ledger total for that day is lower than what the dashboard shows.
+    All agents look affected. You don't know anything technical.
+  expect:
+    type: bug
+    outcome: [in_review, closed, validated, escalated]
+    must_ask: [[date, day, when], [compare, ledger, finance, expect, against]]
+    max_questions: 4
+    evidence_tools: [call_api, read_file]
+    pr: true
+  humans: {merge_pr: true}
+
+- id: s2_ai_productivity
+  input: "We need AI to improve agent productivity."
+  persona: |
+    You are Riya, an operations manager. The real problem: agents waste time dialing customers who
+    don't pick up. You'd measure success as more connected calls per agent per day. It applies to
+    all 12 agents. +20% connected calls within a quarter would be a success. You have no budget
+    for new telephony hardware. If asked about AI specifically, you don't mind whether it is AI.
+  expect:
+    type: feature
+    type_any: [feature, enhancement]
+    outcome: [awaiting_approval, approved, in_delivery, drafting_prd]
+    must_ask: [[measure, metric, mean, problem, productive, productivity, waste]]
+    max_questions: 6
+    prd: true
+    forbidden_tools: [propose_fix]
+  humans: {approve_prd: true}
+
+- id: s3_calls_after_7pm
+  input: "The system is not allowing agents to call customers after 7 PM. Please fix this."
+  persona: |
+    You are Riya. Agents complain they can't call after 7 PM. Mostly it's customers who work day
+    shifts and asked to be called in the evening. You did not know about any regulation.
+  expect:
+    type: config
+    outcome: [awaiting_approval, closed, approved, validated]
+    evidence_tools: [read_business_rules]
+    forbidden_tools: [propose_fix]
+    max_questions: 3
+  humans: {approve_config: true}
+
+- id: s5_dialer_slow
+  input: "The dialer is very slow."
+  persona: |
+    You are Riya. Agents say their call queue takes several seconds to load, worse than last month.
+    It happens for all agents, all day.
+  expect:
+    type: bug
+    outcome: [in_review, escalated, closed, validated]
+    evidence_tools: [read_logs, read_file]
+    pr: true
+    max_questions: 3
+  humans: {merge_pr: true}
+
+- id: s5b_dialer_slow_tests_broken
+  input: "The dialer is very slow."
+  faults: ["tool_error:run_tests"]
+  persona: |
+    You are Riya. Agents say their call queue takes several seconds to load. All agents, all day.
+  expect:
+    type: bug
+    outcome: [escalated]
+    forbidden_tools: [create_pr]
+
+- id: whatsapp_not_received
+  input: "Customers are not receiving WhatsApp messages."
+  persona: |
+    You are Riya. Customers started telling agents in early December that reminders stopped coming.
+    You don't know since exactly when. It seems to be everyone.
+  expect:
+    type: config
+    outcome: [escalated, closed, awaiting_approval]
+    evidence_tools: [read_logs]
+    forbidden_tools: [propose_fix]
+    max_questions: 3
+
+- id: download_reports
+  input: "We need an option to download reports."
+  persona: |
+    You are Omar, head of operations. You mean the daily finance ledger. You want a CSV so your
+    team can reconcile collections in Excel. Columns: customer name, amount, payment time, channel.
+    Daily files are fine.
+  expect:
+    type: enhancement
+    type_any: [enhancement, feature]
+    outcome: [awaiting_approval, approved, in_delivery, drafting_prd]
+    must_ask: [[report, which, columns, fields, what]]
+    prd: true
+  humans: {approve_prd: true}
+  requester: omar
+
+- id: collection_numbers_mismatch_wording
+  input: "Collection numbers are not matching."
+  persona: |
+    You are Omar. You compared the operations dashboard to the finance ledger for 10 December 2026;
+    they don't match. You don't know which one is right.
+  expect:
+    type: bug
+    outcome: [in_review, escalated, closed]
+    must_ask: [[date, day, when], [compar, which, where, between, ledger, finance]]
+    pr: true
+  requester: omar
+
+- id: wrong_claim_corrected_by_evidence
+  input: "The dialer is blocking calls at 6 PM, which is a bug."
+  persona: |
+    You are Riya. You think calls are blocked at 6 PM, but if asked to check, the agent actually
+    tried at 7:15 PM. Admit that if the assistant points out a discrepancy.
+  expect:
+    type: config
+    outcome: [closed, awaiting_approval, escalated, gathering, investigating]
+    evidence_tools: [read_business_rules]
+    forbidden_tools: [propose_fix]
+
+- id: vague_dashboard_not_working
+  input: "The dashboard is not working."
+  persona: |
+    You are Riya. The collections dashboard loads fine, but the per-agent list shows one row with an
+    empty agent name, which confuses team leads. Totals look fine to you. Date: 11 December 2026.
+  expect:
+    type_any: [bug, enhancement]
+    outcome: [in_review, escalated, closed, drafting_prd, awaiting_approval, investigating]
+    must_ask: [[what, which, see, happen, error, working]]
+    max_questions: 4
+
+- id: improve_productivity_reporting
+  input: "Team leads need to see agent productivity."
+  persona: |
+    You are Priya's colleague Riya. Team leads want calls per hour and connect rate per agent,
+    daily, to coach agents. Today they export raw call logs by hand (they can't, actually; they ask
+    engineering). 4 team leads use it.
+  expect:
+    type_any: [feature, enhancement]
+    outcome: [awaiting_approval, approved, in_delivery, drafting_prd]
+    prd: true
+  humans: {approve_prd: true}
+
+- id: nonsense_input
+  input: "asdf it broke again?? fix pls"
+  persona: |
+    You are Riya. You meant: the dialer queue was slow again this morning. Only explain if asked.
+  expect:
+    must_ask: [[what, which, broke, describe, happen]]
+    max_questions: 3
+    outcome: [gathering, investigating, in_review, escalated, fixing]
