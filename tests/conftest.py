@@ -15,6 +15,7 @@ def env(tmp_path):
     src_log = ROOT / "sandbox" / "logs" / "app.log"
     if not src_db.exists():
         pytest.skip("seed the sandbox first: cd sandbox && python -m collectpro.seed")
+    settings.llm_backend = "scripted"     # tests never call a real model, even if .env has a key
     saved = (settings.data_dir, settings.sandbox_db, settings.sandbox_log, settings.branch_prefix)
     settings.branch_prefix = "opspilot-test"
     settings.data_dir = tmp_path / "opspilot"

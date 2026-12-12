@@ -24,3 +24,6 @@ sandbox/data/*.db-shm
 
 # OpsPilot runtime state
 opspilot_data/
+
+# Secrets
+.env

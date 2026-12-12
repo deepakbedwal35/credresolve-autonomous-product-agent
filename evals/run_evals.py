@@ -184,7 +184,8 @@ def main() -> None:
                 results.append({"case": case["id"], "run": 1, "wall_s": round(time.time() - started, 1), **score(rid, case)})
                 llm.set_llm(None)
     else:
-        settings.llm_backend = "anthropic"
+        if settings.llm_backend == "scripted":
+            raise SystemExit("live mode needs a real backend: set GROQ_API_KEY in .env (or OPSPILOT_LLM=anthropic)")
         llm.set_llm(None)
         for cid, case in cases.items():
             if args.only and cid not in args.only:
