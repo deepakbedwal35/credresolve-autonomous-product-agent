@@ -1,0 +1,72 @@
+"""All settings in one place. Every value can be overridden with an environment variable."""
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _env(name: str, default: str) -> str:
+    return os.environ.get(name, default)
+
+
+@dataclass
+class Settings:
+    # Where OpsPilot keeps its own state (never the sandbox's data).
+    data_dir: Path = field(default_factory=lambda: Path(_env("OPSPILOT_DATA", str(ROOT / "opspilot_data"))))
+
+    # The application under investigation.
+    sandbox_dir: Path = field(default_factory=lambda: Path(_env("OPSPILOT_SANDBOX", str(ROOT / "sandbox"))))
+    sandbox_python: Path = field(default_factory=lambda: Path(_env(
+        "OPSPILOT_SANDBOX_PYTHON", str(ROOT / "sandbox" / ".venv" / "bin" / "python"))))
+
+    sandbox_db: Path = field(default_factory=lambda: Path(_env(
+        "OPSPILOT_SANDBOX_DB", str(ROOT / "sandbox" / "data" / "collectpro.db"))))
+    sandbox_log: Path = field(default_factory=lambda: Path(_env(
+        "OPSPILOT_SANDBOX_LOG", str(ROOT / "sandbox" / "logs" / "app.log"))))
+
+    # LLM. "anthropic" calls Claude; "scripted" replays canned decisions (tests, offline demo).
+    llm_backend: str = field(default_factory=lambda: _env("OPSPILOT_LLM", "anthropic"))
+    model: str = field(default_factory=lambda: _env("OPSPILOT_MODEL", "claude-opus-5-5"))
+    # Effort per job: the cost/latency lever. Reasoning-heavy work gets more effort.
+    effort_agent: str = field(default_factory=lambda: _env("OPSPILOT_EFFORT_AGENT", "high"))
+    effort_light: str = field(default_factory=lambda: _env("OPSPILOT_EFFORT_LIGHT", "low"))
+
+    # Guardrails (enforced in code by agent/policies.py and agent/loop.py).
+    max_steps_per_turn: int = int(_env("OPSPILOT_MAX_STEPS", "16"))
+    max_fix_attempts: int = int(_env("OPSPILOT_MAX_FIX_ATTEMPTS", "3"))
+    max_case_cost_usd: float = float(_env("OPSPILOT_MAX_CASE_COST", "3.0"))
+    tool_timeout_s: int = int(_env("OPSPILOT_TOOL_TIMEOUT", "120"))
+
+    branch_prefix: str = field(default_factory=lambda: _env("OPSPILOT_BRANCH_PREFIX", "opspilot"))
+
+    # Opening a real GitHub PR is an outward-facing action, so it is off unless enabled.
+    push_prs: bool = _env("OPSPILOT_PUSH_PRS", "0") == "1"
+
+    # Fault injection for demos and evals ("We may deliberately introduce failures").
+    # Comma-separated: fail_tests_once, tool_error:<tool>, llm_garbage_once
+    faults: str = field(default_factory=lambda: _env("OPSPILOT_FAULTS", ""))
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "opspilot.db"
+
+
+    @property
+    def worktrees_dir(self) -> Path:
+        return self.data_dir / "worktrees"
+
+    @property
+    def prs_dir(self) -> Path:
+        return self.data_dir / "prs"
+
+
+settings = Settings()
+
+
+# USD per million tokens. Used for the cost column in audit_log.
+PRICES = {
+    "claude-opus-5-5": {"input": 4.00, "output": 20.00, "cache_read": 0.20, "cache_write": 5.00},
+    "claude-sonnet-5-5": {"input": 2.00, "output": 10.00, "cache_read": 0.10, "cache_write": 2.50},
+    "claude-haiku-5-5": {"input": 0.10, "output": 0.50, "cache_read": 0.01, "cache_write": 0.125},
+}

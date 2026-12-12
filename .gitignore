@@ -21,3 +21,6 @@ sandbox/data/*.db-shm
 .vscode/
 .idea/
 .github/modernize/
+
+# OpsPilot runtime state
+opspilot_data/
