@@ -2,8 +2,8 @@
 
 The simulator knows a hidden persona and answers the agent's latest question using only that
 persona, revealing only what is asked. This tests whether the agent asks the RIGHT questions,
-because facts it never asks for never reach it. It uses the same LLM backend as the agent,
-at low effort.
+because facts it never asks for never reach it. It uses the same provider as the agent
+(a smaller model on Groq), at low effort.
 """
 import os
 
@@ -19,9 +19,10 @@ that matches your persona, confirm it."""
 
 class Simulator:
     def __init__(self, persona: str, name: str):
-        # A second Groq key (GROQ_API_KEY1), if present, keeps the simulator off the agent's rate limit.
-        self.llm = (GroqLLM(api_key=os.environ.get("GROQ_API_KEY1") or None) if settings.llm_backend == "groq"
-                    else AnthropicLLM())
+        # On Groq the simulator uses a smaller model, which has its own quota, so it does not
+        # consume the agent model's tokens. Override with OPSPILOT_SIM_MODEL.
+        self.llm = (GroqLLM(model=os.environ.get("OPSPILOT_SIM_MODEL", "openai/gpt-oss-20b"))
+                    if settings.llm_backend == "groq" else AnthropicLLM())
         self.persona = persona
         self.name = name
 

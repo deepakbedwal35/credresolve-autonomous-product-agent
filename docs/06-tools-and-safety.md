@@ -53,7 +53,8 @@ can't bypass it. (The agent's own limits are separate: `agent/policies.py`, belo
 | Tool | Rule |
 |---|---|
 | any | Case cost above `OPSPILOT_MAX_CASE_COST` ($3): only escalate/update/wait allowed. Closed case: read-only. |
-| `ask_user` | Rejected if >85% similar to a question already asked (stops redundant questions in code). |
+| `ask_user` | Rejected if >85% similar to a question already asked (stops redundant questions in code). Rejected if it asks the requester for approval/sign-off on a bug or config case: approvals come only from the approver role via `request_approval`. |
+| lookups | A lookup already done on this case (same tool, same arguments) returns the earlier evidence instead of running again: always for static lookups (rules, schema, code, knowledge), for 10 minutes for live ones (`query_db`, `read_logs`, `call_api`). Logged as `repeat_lookup`. |
 | `query_db` | Single SELECT only (and the connection is read-only anyway). |
 | `propose_fix` | Only for a case classified **bug**, after at least 2 successful evidence items, max 3 attempts, and never editing code that enforces a Compliance-owned setting (`calling_window_*`, `allow_consented_callbacks`). |
 | `create_pr` | Only from an attempt whose **full** test suite passed. |

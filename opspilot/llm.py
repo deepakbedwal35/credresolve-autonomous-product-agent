@@ -92,6 +92,22 @@ class AnthropicLLM:
         return "".join(b.text for b in resp.content if b.type == "text").strip()
 
 
+def _retry_seconds(exc) -> float:
+    """Seconds the provider asks us to wait: retry-after header, else 'try again in 2m41.5s' in the message."""
+    header = exc.response.headers.get("retry-after") if getattr(exc, "response", None) is not None else None
+    if header:
+        try:
+            return float(header)
+        except ValueError:
+            pass
+    import re
+    m = re.search(r"try again in ((?:[\d.]+(?:ms|h|m|s))+)", str(exc))
+    if not m:
+        return 20.0
+    unit = {"h": 3600, "m": 60, "s": 1, "ms": 0.001}
+    return sum(float(n) * unit[u] for n, u in re.findall(r"([\d.]+)(ms|h|m|s)", m.group(1)))
+
+
 class GroqLLM:
     """Groq chat completions. The loop speaks Anthropic-style messages (tool_use / tool_result blocks);
     this class converts them to OpenAI-style messages and back, so the loop stays provider-neutral."""
@@ -145,14 +161,16 @@ class GroqLLM:
                     max_completion_tokens=settings.max_output_tokens, **self._extra(effort))
                 break
             except self._groq.RateLimitError as exc:
-                # Per-minute window full: wait as long as the server says, a few times, then give up.
-                if rate_waits < 6 and "per day" not in str(exc).lower():
+                # Short waits (per-minute window) are retried; a long wait means the daily quota is used up.
+                wait = _retry_seconds(exc)
+                if rate_waits < 6 and wait <= 90:
                     rate_waits += 1
                     attempt -= 1
-                    wait = float(exc.response.headers.get("retry-after", 20) or 20)
-                    time.sleep(min(max(wait, 2.0), 65.0))
+                    time.sleep(max(wait, 2.0))
                     continue
-                raise LLMError("rate limited (Groq tokens-per-minute or per-day limit)") from exc
+                kind = "tokens-per-day quota" if "per day" in str(exc).lower() else "rate limit"
+                raise LLMError(f"Groq {kind} reached for {self.model}; retry in about {int(wait // 60)} min "
+                               "(or use a paid tier)") from exc
             except self._groq.APIStatusError as exc:
                 if exc.status_code == 413:
                     raise LLMError("request larger than the provider's tokens-per-minute limit; lower "

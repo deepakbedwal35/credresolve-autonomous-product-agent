@@ -3,8 +3,11 @@
 Honest list. Each item says what is missing, why, and what it would take.
 
 ## Not yet verified
-- **Live evaluation runs on Groq's free tier are slow and small.** With 8k tokens per minute, each
-  case takes minutes, so the committed live report covers few repeats. Scripted reports prove the
+- **Live evaluation runs on Groq's free tier are slow and small.** The free tier allows 8k tokens per
+  minute and 200k tokens per day per model, and Groq does not cache the repeated prompt prefix, so
+  every step counts in full. One case uses roughly 50-100k tokens: about two live cases per day on
+  `gpt-oss-120b`. The committed live report therefore covers few cases and repeats. A paid tier
+  (about $0.15/$0.75 per million tokens for gpt-oss-120b, so cents per full eval run) removes this. Scripted reports prove the
   platform mechanics and the scorer; live reports measure the model's judgement.
 - **Open models on a small context budget** (compact mode) see less per step than a large-context
   model would; some failures in the live report come from that, not from the platform.

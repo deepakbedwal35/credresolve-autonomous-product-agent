@@ -21,7 +21,7 @@ OPSPILOT_LLM=scripted python -m pytest -q          # 29 tests, no API key needed
 
 ### Model credentials (for live mode)
 Copy `.env.example` to `.env` and set `GROQ_API_KEY` (Groq is the default backend; model
-`openai/gpt-oss-120b`). An optional second key `GROQ_API_KEY1` is used by the eval simulator.
+`openai/gpt-oss-120b`). The eval simulator uses `openai/gpt-oss-20b` (its own quota; `OPSPILOT_SIM_MODEL` to change).
 On Groq's free tier (8k tokens/minute) compact mode keeps each request small; runs are slow
 because calls wait for the per-minute window. Claude is also supported: `OPSPILOT_LLM=anthropic`
 with `ant auth login` or `ANTHROPIC_API_KEY`.

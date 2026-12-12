@@ -133,3 +133,15 @@ items in full; output is capped.
 Trade-off: less context per step and slower runs (waiting for the rate window). Policies are
 unchanged, so stage-based tool lists only reduce noise; they never grant anything.
 Revisit if: a paid tier raises limits (turn compact mode off with OPSPILOT_COMPACT=0).
+
+## D-018: Guards learned from the first live run  (2026-12-13)
+Context: On Groq, live Scenario 3 classified correctly (config, BR-001) but then kept asking the
+requester for "written compliance approval" and re-ran the same lookups after compact mode trimmed
+its context, until the rate limit stopped it.
+Decision: (1) policy: the requester is never asked for approval on bug/config cases; the model is
+told to use request_approval. (2) repeated lookups return the earlier evidence. (3) rate-limit
+waits honour retry-after. Considered and rejected: matching rephrased questions by shared key words;
+it blocked genuinely different questions on the same topic ("do you have approval?" vs "which
+option do you want?"), which is worse than missing a repeat.
+Lesson: smaller models need more of the behaviour enforced in code; the eval trace showed exactly
+which behaviour.
