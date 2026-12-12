@@ -24,14 +24,17 @@
 
 | Piece | Folder | Job | Who is "smart" |
 |---|---|---|---|
-| API + UI | `opspilot/app/` | Chat, case panels, approvals, login/role | none |
+| API + UI | `opspilot/app.py`, `static/index.html` | Chat, case panels, approvals, role picker | none |
 | Agent loop | `opspilot/agent/loop.py` | Build prompt from state, call LLM, run the chosen action, save | LLM decides |
 | Prompts | `opspilot/agent/prompts/` | Instructions per job (gather, classify, investigate, PRD) | text |
+| Human actions + RBAC | `opspilot/service.py`, `rbac.py` | Approve, merge, tickets, conflicts, feedback, reopen; permission checks | code |
 | Policy layer | `opspilot/agent/policies.py` | Hard rules: RBAC, no prod writes, approval gates, retry/budget limits | code |
 | Tools | `opspilot/tools/` | Functions the LLM can call | code |
-| State store | `opspilot/store/` | Tables in [04-data-model](04-data-model.md) | none |
-| Worker | `opspilot/workers/` | Periodic follow-ups, validation, reopen | LLM for message text |
+| State store | `opspilot/store.py`, `audit.py`, `knowledge.py` | Tables in [04-data-model](04-data-model.md) | none |
+| Worker | `opspilot/worker.py` | Periodic follow-ups, validation, reopen | LLM for message text |
 | Evals | `evals/` | Test cases, user simulator, scoring | LLM as simulator/judge |
+
+Full file-by-file guide: [code-map](code-map.md).
 
 ## How one request flows
 
@@ -61,9 +64,11 @@ give the LLM a short summary instead of 50 messages (cheaper and faster), and au
 request; a function that refuses to open a write connection to the production DB is a
 guarantee. We assume the LLM will sometimes be wrong and design so wrong is safe.
 
-**Small models for small jobs.** A strong model for reasoning (investigation, PRD, classification),
-a cheap fast model for extraction, dedupe, summaries and the eval user-simulator. This is
-the latency/cost story.
+**One strong model, effort tuned per job.** Claude Opus 5.5 runs the agent at `high` effort;
+the eval simulator runs the same model at `low` effort. Lower effort means fewer tokens and faster
+answers. Other cost levers: a compact case summary instead of full history, prompt caching of the
+static system prompt + tool list, step and dollar budgets per case, and all costs measured per call
+in `audit_log`. Switching models is one env var (`OPSPILOT_MODEL`); evals decide if it is worth it.
 
 **SQLite.** One file, zero setup, enough for a demo, easy to inspect. Swap for Postgres later
 by changing the connection layer.

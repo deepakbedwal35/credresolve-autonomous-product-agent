@@ -17,61 +17,55 @@ while not done:
 The LLM never runs anything itself. It *asks* for a tool; **our code decides whether to run it**.
 That is why we can make it safe.
 
-## Pseudocode of `agent/loop.py`
+## How `agent/loop.py` actually works
 
 ```python
-def run_turn(request_id, actor):
-    for step in range(MAX_STEPS_PER_TURN):            # e.g. 12
-        state = store.load_case(request_id)            # facts, questions, class., evidence...
-        prompt = build_prompt(state)                   # compact summary, not the full history
-        reply = llm.call(prompt, tools=TOOLS)          # model chooses one action
-        audit.log_llm(request_id, reply.usage, reply.latency)
-
-        action = parse_and_validate(reply)             # Pydantic; bad output -> retry
-        verdict = policies.check(action, actor, state) # RBAC, safety, budget, approvals
-        if not verdict.allowed:
-            store.add_evidence(request_id, "policy_block", verdict.reason)
-            audit.log("policy_block", action, verdict.reason)
-            continue                                   # LLM sees the block next step
-
-        result = execute(action)                       # tool call or state change
-        store.save(request_id, action, result)         # persist BEFORE the next step
-        audit.log("action", action, result)
-
-        if action.kind in WAITS_FOR_HUMAN or action.kind in TERMINAL:
-            break                                      # ask_user, request_approval, close, escalate
-    else:
-        escalate(request_id, reason="step limit reached")
+def run_turn(request_id, trigger, detail):            # one "turn" = until a person is needed
+    with lock_for(request_id):                        # never two runs on one case at once
+        run_id = new agent_runs row (status running)
+        messages = [user: render_case(request_id) + "# EVENT\n" + what just happened]
+        for step in 1..MAX_STEPS (16):
+            resp = llm.complete(SYSTEM_PROMPT, tools, messages, effort="high")
+            audit llm_call (tokens, cost, latency, chosen tools)
+            if model refused  -> escalate to an engineer, stop
+            if no tool calls  -> post its text to the requester, stop
+            for each tool call:
+                validate arguments against the schema   -> error back to the model if bad
+                policies.check(tool, args, case)        -> "BLOCKED by policy: ..." if not allowed
+                run the handler; on ToolError/crash      -> "ERROR: ..." (stored as evidence)
+                investigation results -> evidence rows (ids returned so the model can cite them)
+            append the assistant turn + all tool results (one user message)
+            3 steps in a row with only invalid calls -> escalate
+            if a tool's control is WAIT or END       -> stop (ask_user, request_approval, wait,
+                                                         escalate, close_case, mark_duplicate)
+        mark the run done / failed; an exception never escapes (it is audited instead)
 ```
 
-## The actions the LLM can choose
+Within one turn the model sees its own tool calls and results (normal tool-use conversation).
+Across turns it does **not** get the old transcript: every turn starts again from the rendered
+case file. That keeps prompts small and means a crash loses nothing that matters.
 
-| Action | Effect |
-|---|---|
-| `ask_user(question, why)` | Saves question, sends it, waits for a reply |
-| `record_facts([...])` | Saves extracted facts with source and status |
-| `classify(type, confidence, rationale, evidence_ids)` | Appends a classification row |
-| tool calls: `read_logs`, `query_db`, `call_api`, `search_code`, `read_file`, `read_business_rules`, `search_knowledge` | Collect evidence |
-| `propose_fix(hypothesis, patch)` → `run_tests` | Creates a branch, applies patch, runs tests |
-| `create_pr(...)` | Opens a PR for human review |
-| `update_prd(sections, decisions)` | New PRD version; proposes decisions |
-| `raise_conflict(decision_id, new_statement)` | Records a disagreement, notifies both sides |
-| `request_approval(kind, target)` | Creates an approval; waits |
-| `create_tickets([...])` | After PRD approval |
-| `escalate(summary)` | Hands off to an engineer with the full dossier |
-| `close(summary)` / `notify_requester(text)` | Wrap up, communicate |
+## The 28 tools the model can call (`agent/actions.py`)
+
+| Group | Tools | Ends the turn? |
+|---|---|---|
+| Understanding | `record_facts`, `ask_user`, `classify`, `search_knowledge`, `mark_duplicate` | ask_user waits; mark_duplicate ends |
+| Investigation (read-only, stored as evidence) | `read_logs`, `query_db`, `db_schema`, `call_api`, `search_code`, `list_files`, `read_file`, `read_business_rules` | no |
+| Fixing | `propose_fix` (worktree + branch), `run_tests`, `call_api_on_branch` (does the symptom go away on real data?), `create_pr` | no |
+| Product | `update_prd`, `confirm_decisions`, `raise_conflict`, `request_approval`, `create_tickets` | request_approval waits |
+| Lifecycle | `send_update`, `schedule_followup`, `record_validation`, `escalate`, `close_case`, `wait` | escalate/close end; wait waits |
 
 ## What goes into the prompt (context management)
 
 We do **not** paste the whole conversation every time. We build a compact view:
 
-1. System prompt: role, rules, how to choose actions, output format.
-2. Case summary generated from tables: current status, facts (known/assumed/disputed),
+1. System prompt (`agent/prompts.py`): role, how to handle bugs/config/features, question rules, style. Static, so it is prompt-cached.
+2. Case summary generated from tables by `agent/state.py`: current status, facts (known/assumed/disputed),
    open questions, latest classification and why, evidence summaries, fix attempts, PRD
    decisions with their status.
-3. The last few messages verbatim.
-4. Relevant knowledge (top results from `search_knowledge`: similar past bugs, business rules,
-   prior human corrections).
+3. The last 16 messages verbatim; the 6 newest evidence items in full, older ones as one-liners.
+4. Relevant knowledge, retrieved automatically from the case title: business rules, similar resolved
+   cases, and human corrections from similar past cases (shown first).
 
 Why: shorter prompts are cheaper and faster, and the structured summary makes the model
 reason over facts instead of re-reading chat. This is also how "context across multiple

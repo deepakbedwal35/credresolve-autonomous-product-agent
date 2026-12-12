@@ -1,0 +1,6 @@
+.venv
+sandbox/.venv
+opspilot_data
+.git
+**/__pycache__
+sandbox/collectpro.egg-info

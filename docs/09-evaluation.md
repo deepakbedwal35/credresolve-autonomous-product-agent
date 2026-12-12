@@ -3,12 +3,24 @@
 A demo shows the AI *can* work once. Evals show *how often* it works, and catch regressions
 when you change a prompt or model. Interviewers will ask about this directly.
 
+## How to run
+
+```bash
+OPSPILOT_LLM=scripted python -m evals.run_evals --scripted   # replays scenario scripts: checks harness + mechanics
+python -m evals.run_evals --live --repeat 3                  # Claude decides; simulated requester answers
+python -m evals.run_evals --live --only s3_calls_after_7pm
+```
+Each run uses an isolated database and a copy of the sandbox data. Reports: `evals/results/latest-*.md`.
+Cases live in `evals/cases.yaml` (12 cases); the scorer is `score()` in `evals/run_evals.py`.
+`tests/test_evals.py` proves the scorer fails a bad run (wrong type, forbidden fix, missing rule check).
+
 ## Structure
 
 ```
 evals/
-  cases/            one YAML per test case
-  simulator.py      a cheap LLM plays the requester, using a hidden "truth" persona
+  cases.yaml        all test cases
+  scenarios.py      the 5 scenarios with scripted decisions (offline replay)
+  simulator.py      the same model at low effort plays the requester, using a hidden "truth" persona
   run_evals.py      runs every case end-to-end against the sandbox, scores, writes a report
   results/          dated reports (markdown + JSON), committed to git
 ```

@@ -1,6 +1,6 @@
 # 04. Data Model
 
-Everything OpsPilot knows lives in these tables. If it is not in a table, OpsPilot does not
+Everything OpsPilot knows lives in these tables (defined in `opspilot/store.py`). If it is not in a table, OpsPilot does not
 remember it. **Rule: append, don't overwrite.** History (classifications, PRD versions,
 decisions) is kept so we can audit and so the AI never silently loses agreed information.
 
@@ -22,6 +22,9 @@ decisions) is kept so we can audit and so the AI never silently loses agreed inf
 | `evidence` | request_id, tool, input, summary, raw_ref, created_at | Results of tool calls: log lines, query results, code snippets, test output. |
 | `fix_attempts` | request_id, attempt_no, hypothesis, branch, diff, test_result, status | Each try at a fix. Needed for Scenario 5 and for the escalation dossier. |
 
+| `pull_requests` | request_id, attempt_id, branch, title, body, url, status (open/merged/rejected) | PRs opened for review; an engineer marks them merged or rejected. |
+| `watchers` | request_id, user_id | Extra people following a case (duplicates, second stakeholders). |
+
 ## Product requirements
 
 | Table | Key columns | Why |
@@ -37,6 +40,8 @@ decisions) is kept so we can audit and so the AI never silently loses agreed inf
 | Table | Key columns | Why |
 |---|---|---|
 | `followups` | request_id, target_user_id, reason, due_at, status | Reminders the worker must send. |
+| `notifications` | request_id, target (user or role), text, read | In-app messages to people (questions, approvals, reminders). |
+| `agent_runs` | request_id, trigger, status (running/done/failed/interrupted), steps, error | One row per agent turn. A row left `running` after a crash is resumed at startup. |
 | `audit_log` | request_id, actor (user id / agent / worker), action, details JSON, model, input_tokens, output_tokens, cost_usd, latency_ms, created_at | Every LLM call, tool call, decision, approval and policy block. Observability + auditability in one table. |
 
 ## Knowledge and learning

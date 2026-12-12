@@ -7,15 +7,16 @@ the policy layer and are audited.
 
 | Tool | Does | Safety built in |
 |---|---|---|
-| `read_logs(query, since, level, limit)` | Searches `sandbox/logs/app.log` (JSON lines) | Read-only; result truncated to N lines |
+| `read_logs(contains, level, logger, since, until, limit)` | Searches `sandbox/logs/app.log` (JSON lines) | Read-only; result truncated to N lines |
 | `query_db(sql)` | Runs SQL on the sandbox DB | **Read-only connection** (`mode=ro`), SELECT only, row limit, timeout |
-| `call_api(method, path, params)` | Calls CollectPro endpoints | GET always; POST only on the sandbox instance |
+| `call_api(path, params)` | Calls CollectPro endpoints in-process | **GET only**; no write endpoint is reachable |
 | `search_code(pattern)` / `read_file(path)` | Look at source | Restricted to `sandbox/`; no secrets files |
-| `read_business_rules(topic)` | Reads `sandbox/docs/business_rules.md` and knowledge items | Read-only |
+| `read_business_rules()` | Reads `sandbox/docs/business_rules.md` | Read-only |
 | `search_knowledge(query)` | FTS search over past bugs, PRDs, docs, feedback | Read-only |
-| `propose_fix(hypothesis, patch)` | Creates a **git worktree on a new branch** `opspilot/fix-<id>-<n>`, applies the patch | Never on `main`; never touches the live DB |
-| `run_tests(selection)` | Runs pytest in that worktree with a temp DB | Timeout; output saved as evidence |
-| `create_pr(branch, title, body)` | `gh pr create`, or saves a local diff if no remote | Opens for review only; **never merges** |
+| `propose_fix(hypothesis, edits)` | Creates a **git worktree on a new branch** `opspilot/case-<id>-attempt-<n>`, applies exact-text edits, commits | Never on `main`; never touches the live DB |
+| `run_tests(attempt_id, selection)` | Runs pytest in that worktree with a temp DB | Timeout; output saved as evidence |
+| `call_api_on_branch(attempt_id, path, params)` | Runs an endpoint with the attempt's code against a **copy** of the real data | Snapshot DB; proves the symptom is gone |
+| `create_pr(attempt_id, title, body)` | Writes the PR (body + diff) to `opspilot_data/prs/`; pushes and runs `gh pr create` only if `OPSPILOT_PUSH_PRS=1` | Opens for review only; **never merges** |
 | `create_tickets`, `request_approval`, `notify` | Write to OpsPilot's own tables | Role checks |
 
 ## "No unauthorised production changes": how it is guaranteed
@@ -36,22 +37,35 @@ Not by asking the model nicely. By making it impossible:
 | Create a request, answer questions | ✓ | ✓ | ✓ | ✓ | ✓ |
 | See own requests | ✓ | ✓ | ✓ | ✓ | ✓ |
 | See all requests / audit log | | ✓ | ✓ | ✓ | ✓ |
-| Approve PRD | | ✓ | | ✓ | ✓ |
+| Approve PRD | | ✓ | | | ✓ |
+| Resolve requirement conflict | | ✓ | | | ✓ |
 | Approve config change | | | | ✓ | ✓ |
 | Review/accept PR, take escalation | | | ✓ | | ✓ |
+| Update ticket status | | ✓ | ✓ | | ✓ |
+| Inject faults (demo) | | | | | ✓ |
 | Correct AI decisions (feedback) | | ✓ | ✓ | ✓ | ✓ |
 
-Checked in `policies.check(action, actor, state)`, which every action passes through, so the UI
-can't bypass it. For the demo, "login" can be a role picker; the enforcement is still real.
+Checked by `rbac.require()` inside `service.py`, which every HTTP endpoint goes through, so the UI
+can't bypass it. (The agent's own limits are separate: `agent/policies.py`, below.) For the demo, "login" can be a role picker; the enforcement is still real.
 
-## Policy rules (examples in `policies.py`)
+## Policy rules (all in `agent/policies.py`)
 
-- `query_db`: reject anything that isn't a single SELECT.
-- `propose_fix`: allowed only if the case is classified as a bug and attempts < `MAX_FIX_ATTEMPTS` (3).
-- `create_tickets`: only after the PRD approval is `approved`.
-- `update_prd`: may not change a decision with status `agreed`; must use `raise_conflict`.
-- Budget: if case cost > `MAX_CASE_COST_USD`, stop and escalate.
-- `close`: a bug can only be closed as resolved if a validation check passed.
+| Tool | Rule |
+|---|---|
+| any | Case cost above `OPSPILOT_MAX_CASE_COST` ($3): only escalate/update/wait allowed. Closed case: read-only. |
+| `ask_user` | Rejected if >85% similar to a question already asked (stops redundant questions in code). |
+| `query_db` | Single SELECT only (and the connection is read-only anyway). |
+| `propose_fix` | Only for a case classified **bug**, after at least 2 successful evidence items, max 3 attempts, and never editing code that enforces a Compliance-owned setting (`calling_window_*`, `allow_consented_callbacks`). |
+| `create_pr` | Only from an attempt whose **full** test suite passed. |
+| `update_prd` | Only for feature/enhancement; may not change an **agreed** decision (must use `raise_conflict`). |
+| `confirm_decisions` | The confirming person must have actually written on the case. |
+| `raise_conflict` | Only against an agreed decision. |
+| `request_approval` | No duplicate pending approval; config changes must name a real setting. |
+| `create_tickets` | Only after the **latest** PRD version was approved by a PM. |
+| `close_case` | "fixed" needs a merged PR + passed validation; "delivered" needs all tickets done + validation; nothing closes with approvals pending. |
+
+The protected-rule check was added after an eval run showed a bad run could "fix" the regulatory
+calling window. The scorer caught it; now the policy blocks it too (defence in depth).
 
 ## Check yourself
 

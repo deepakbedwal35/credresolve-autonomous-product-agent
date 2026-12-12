@@ -12,7 +12,7 @@ cd sandbox
 source .venv/bin/activate
 python -m collectpro.seed          # fresh DB in data/collectpro.db + history in logs/app.log
 uvicorn collectpro.main:app --reload --port 8001
-python -m pytest -q                # 20 tests, all pass today
+python -m pytest -q                # 21 tests, all pass
 ```
 
 ## Files
@@ -72,8 +72,8 @@ python -m pytest -q                # 20 tests, all pass today
 - Logs show many `call blocked` warnings with `OUTSIDE_CALLING_WINDOW` after 19:00 IST.
 - **Right answer**: working as designed (compliance). If the business needs evening calls for
   consenting customers, that is a **config change needing compliance approval**, not a code fix.
-- **Gap to fill**: the code points to `docs/business_rules.md`, but `sandbox/docs/` is empty.
-  We must write it (BR-001 calling window, BR-002 consented callbacks, more rules).
+- Evidence: `sandbox/docs/business_rules.md` (BR-001, BR-002) says so explicitly, and names
+  Compliance as the owner. `sandbox/docs/product_overview.md` lists existing capabilities (used for PRDs).
 
 ### P3. WhatsApp messages not delivered (config/ops issue)
 
@@ -89,13 +89,24 @@ python -m pytest -q                # 20 tests, all pass today
 - **Fix**: one grouped query (`GROUP BY customer_id`) joined to customers, plus an index on
   `call_attempts(customer_id)`. Verify with the existing queue test plus a timing check.
 
-### P5. A fix whose first attempt fails (to add, Scenario 5)
+### P5. The trap in P4's fix (Scenario 5)
 
-We need a bug where the obvious fix breaks another test, so the AI must revisit its
-hypothesis. Plan: dashboard rows for payments with no agent (`agent_id IS NULL`, e.g. web
-payments). A naive fix that switches to an INNER JOIN or drops NULL agents makes totals
-match one view but fails a test requiring an "Unassigned" row. The AI must read the failing
-test, realise its assumption was wrong, and try again or escalate.
+The obvious N+1 fix is a single `JOIN ... GROUP BY`. Two tests encode requirements that a naive
+version breaks:
+- `test_agent_queue_orders_by_overdue` and `test_agent_queue_includes_never_called_customers`:
+  customers who were **never called** must stay in the queue with `attempts = 0`.
+- An `INNER JOIN` drops them; a `LEFT JOIN` with `COUNT(*)` reports 1 attempt instead of 0.
+  The correct query is `LEFT JOIN` + `COUNT(ca.id)`.
+
+So the agent's first attempt can genuinely fail its tests, and it has to read the failure, realise
+the assumption ("only called customers matter") was wrong, and try again. The scripted Scenario 5
+does exactly this (attempt 1: `tests_failed`, 2 failures; attempt 2: 22 passed, PR opened).
+Scenario 5b breaks the test runner on purpose (`tool_error:run_tests`) so the agent must escalate.
+
+### P6. Self-serve payments (BR-005)
+
+`WEB_PORTAL` payments have no agent. The dashboard shows them as a row with an empty agent name;
+BR-005 says it should read **Unassigned**. A small, real enhancement/bug for unseen-problem demos.
 
 ## Why a sandbox and not a real system
 

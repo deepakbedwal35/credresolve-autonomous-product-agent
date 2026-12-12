@@ -51,7 +51,67 @@ Decision: B
 Why: Zero setup for reviewers, transactional, FTS5 built in for knowledge search.
 Revisit if: multiple workers write concurrently at volume.
 
-## D-006: Two model tiers  (2026-12-13)
+## D-006: Two model tiers  (2026-12-13) — superseded by D-009
 Decision: strong model for reasoning (investigation, classification, PRD); small fast model for
 extraction, summaries, eval simulation.
 Why: Cost and latency awareness; measured per call in `audit_log`.
+
+## D-007: Manual agent loop on the Messages API (not the SDK tool runner, not hosted agents)  (2026-12-13)
+Context: Every tool call must pass argument validation, a policy check and an audit write, and some
+calls must stop the turn to wait for a human.
+Options: A) SDK tool runner (loop handled for us)  B) hosted/managed agent service  C) our own loop
+Decision: C
+Why: The checks between "model asked" and "tool ran" are the core of the safety story; owning the
+loop makes them explicit and testable. Hosted agents would also move the sandbox and state out of
+our control. Cost: more code to maintain (~150 lines).
+Revisit if: the loop logic grows hooks that the tool runner already provides.
+
+## D-008: Fresh case summary per turn, normal tool transcript within a turn  (2026-12-13)
+Options: A) one ever-growing conversation per case  B) every step rebuilt from state  C) rebuild at
+turn start, keep the tool exchange inside the turn
+Decision: C
+Why: Within a turn the model needs its own recent tool results to reason; across turns the case file
+already holds everything that matters. Prompts stay bounded and a crash between turns loses nothing.
+
+## D-009: Revised D-006: one model, effort tuned per job  (2026-12-13)
+Context: D-006 planned a small model for small jobs.
+Decision: Claude Opus 5.5 everywhere; `high` effort for the agent, `low` for the eval simulator.
+Why: Lower effort on the strongest model is the first cost lever to measure before a multi-model
+cascade (one cache namespace, simpler evals). The model is one env var, so a cheaper tier can be
+tried and compared with the eval suite.
+
+## D-010: Scripted LLM backend  (2026-12-13)
+Context: No API key on the build machine; tests must be deterministic and free.
+Decision: `ScriptedLLM` replays recorded decisions through the real loop, policies, tools and DB.
+Why: Tests the platform independently of model judgement; the five scenarios double as an offline
+demo. Model judgement is measured separately by live evals. Risk: scripted runs can look like proof
+of intelligence; the docs and reports label them clearly.
+
+## D-011: Fixes as exact-text edits in a git worktree  (2026-12-13)
+Options: A) model writes unified diffs  B) model rewrites whole files  C) exact-text replacements
+Decision: C, applied in a new worktree/branch per attempt
+Why: Diffs from models often fail to apply; whole-file rewrites hide unintended changes. Exact
+replacements fail loudly when the text isn't unique. Worktrees isolate attempts from each other
+and from the live checkout.
+
+## D-012: Merge is a human action; validation on the branch against a data snapshot  (2026-12-13)
+Context: Validating "did it solve the original problem" needs the new code running on real data,
+but OpsPilot must not deploy.
+Decision: `call_api_on_branch` runs the endpoint with the branch's code against a copy of the data.
+An engineer marks the PR merged; only then may the agent record validation and close as fixed.
+Revisit if: a staging environment exists (validate there instead).
+
+## D-013: Keyword search (FTS5) for knowledge, not embeddings  (2026-12-13)
+Why: Zero extra infrastructure, deterministic, good enough for rules and recent cases with shared
+vocabulary. Known weakness: paraphrases. Revisit with embeddings if evals show missed duplicates.
+
+## D-014: Policy for Compliance-owned code, found by the eval scorer  (2026-12-13)
+Context: A deliberately bad run classified the 7 PM block as a bug and patched the calling window.
+The policies allowed it (bug + evidence); the scorer failed it.
+Decision: `propose_fix` may not edit code that reads `calling_window_*` or `allow_consented_callbacks`.
+Why: Rules have owners; changing them is an approval, not a fix. Shows the intended layering:
+evals find gaps, policies close the dangerous ones.
+
+## D-015: Demo identity via role picker  (2026-12-13)
+Why: Seven days; SSO adds nothing to what is being evaluated. Permissions are still enforced on
+the server for every action, and the limitation is documented.
