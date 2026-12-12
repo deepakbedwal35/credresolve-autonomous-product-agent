@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+.dist/
+
+# Local runtime artifacts
+sandbox/logs/
+sandbox/data/*.db
+sandbox/data/*.db-journal
+sandbox/data/*.db-wal
+sandbox/data/*.db-shm
+*.log
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/
+.github/modernize/
