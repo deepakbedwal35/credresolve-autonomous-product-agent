@@ -1,0 +1,21 @@
+# One-click deploy on Render (render.com): New > Blueprint > pick this repo.
+# Set GROQ_API_KEY in the dashboard (it is not stored in the repo).
+services:
+  - type: web
+    name: opspilot
+    runtime: docker
+    plan: starter            # a persistent disk needs a paid instance
+    healthCheckPath: /health
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPSPILOT_LLM
+        value: groq
+      - key: OPSPILOT_MODEL
+        value: openai/gpt-oss-120b
+      - key: OPSPILOT_DATA
+        value: /data/opspilot
+    disk:
+      name: opspilot-data    # keeps the SQLite case database across restarts
+      mountPath: /data
+      sizeGB: 1

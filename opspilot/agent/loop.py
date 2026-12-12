@@ -34,8 +34,67 @@ def _lock_for(rid: int) -> threading.Lock:
 
 
 def _result_text(result: dict) -> str:
+    limit = 3500 if settings.compact else 12000
     text = json.dumps(result, default=str)
-    return text if len(text) <= 12000 else text[:12000] + '..." [truncated]'
+    return text if len(text) <= limit else text[:limit] + '..." [truncated]'
+
+
+# Tools offered at each stage. Policies still decide what is allowed; this only keeps prompts small
+# and the model focused. Fix tools appear once a case is a bug; PRD tools for features/enhancements.
+BASE_TOOLS = ["record_facts", "ask_user", "classify", "search_knowledge", "mark_duplicate", "read_logs",
+              "query_db", "db_schema", "call_api", "search_code", "read_file", "read_business_rules",
+              "send_update", "schedule_followup", "record_validation", "escalate", "close_case", "wait"]
+FIX_TOOLS = ["propose_fix", "run_tests", "call_api_on_branch", "create_pr"]
+PRD_TOOLS = ["update_prd", "confirm_decisions", "raise_conflict", "request_approval", "create_tickets"]
+
+
+def tools_for(request_id: int) -> list[dict]:
+    if not settings.compact:
+        return api_tools()
+    with store.db() as conn:
+        r = store.row(conn, "SELECT type FROM requests WHERE id = ?", (request_id,))
+        has_attempts = conn.execute("SELECT 1 FROM fix_attempts WHERE request_id = ?", (request_id,)).fetchone()
+        has_prd = conn.execute("SELECT 1 FROM prd_versions WHERE request_id = ?", (request_id,)).fetchone()
+    names = list(BASE_TOOLS)
+    if r["type"] == "bug" or has_attempts:
+        names += FIX_TOOLS
+    if r["type"] in ("feature", "enhancement") or has_prd:
+        names += PRD_TOOLS
+    if r["type"] == "config":
+        names.append("request_approval")
+    return api_tools(names, compact=True)
+
+
+def _tokens(obj) -> int:
+    return len(json.dumps(obj, default=str)) // 3
+
+
+def fit_budget(system: str, tools: list[dict], messages: list[dict], budget: int) -> list[dict]:
+    """Keep the request under the token budget: shrink old tool results first, then drop the oldest
+    tool exchanges (assistant turn + its results together, so the conversation stays valid)."""
+    fixed = _tokens(system) + _tokens(tools)
+    msgs = [dict(m) for m in messages]
+
+    def size() -> int:
+        return fixed + _tokens([m["content"] for m in msgs])
+
+    # 1) shrink tool results, except the most recent exchange
+    for m in msgs[1:-1]:
+        if size() <= budget:
+            break
+        if m["role"] == "user" and isinstance(m["content"], list):
+            m["content"] = [{**b, "content": b["content"][:300] + " ...[trimmed]"}
+                            if b.get("type") == "tool_result" and isinstance(b.get("content"), str)
+                            and len(b["content"]) > 300 else b for b in m["content"]]
+    # 2) drop the oldest exchanges (assistant + its tool results), keeping the case file and the latest one
+    while size() > budget and len(msgs) > 3:
+        del msgs[1:3]
+    # 3) last resort: trim the case file itself
+    if size() > budget and isinstance(msgs[0]["content"], str):
+        over = (size() - budget) * 3
+        text = msgs[0]["content"]
+        msgs[0] = {**msgs[0], "content": text[: max(2000, len(text) - over)] + "\n...[case file trimmed]\n" + text[-800:]}
+    return msgs
 
 
 def run_turn(request_id: int, trigger: str = "user_message", detail: str = "") -> dict:
@@ -51,14 +110,15 @@ def _run_turn(request_id: int, trigger: str, detail: str) -> dict:
         case_text = render_case(conn, request_id)
     event = EVENT_TEMPLATES.get(trigger, "{detail}").format(detail=detail or "n/a")
     messages: list[dict] = [{"role": "user", "content": f"{case_text}\n\n# EVENT\n{event}"}]
-    tools = api_tools()
     ctx = Ctx(request_id=request_id, run_id=run_id)
     outcome, steps, invalid_streak = "max_steps", 0, 0
 
     try:
         for steps in range(1, settings.max_steps_per_turn + 1):
+            tools = tools_for(request_id)
+            sent = fit_budget(SYSTEM_PROMPT, tools, messages, settings.max_prompt_tokens) if settings.compact else messages
             try:
-                resp = llm.complete(SYSTEM_PROMPT, tools, messages, settings.effort_agent)
+                resp = llm.complete(SYSTEM_PROMPT, tools, sent, settings.effort_agent)
             except LLMError as exc:
                 audit.log(request_id, "agent", "llm_error", {"error": str(exc), "step": steps})
                 outcome = "llm_unavailable"

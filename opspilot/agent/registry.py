@@ -45,8 +45,16 @@ def tool(name: str, description: str, properties: dict, required: list[str] | No
     return wrap
 
 
-def api_tools() -> list[dict]:
-    return [{"name": t.name, "description": t.description, "input_schema": t.schema} for t in TOOLS.values()]
+def _first_sentence(text: str) -> str:
+    end = text.find(". ")
+    return text if end < 0 else text[:end + 1]
+
+
+def api_tools(names: list[str] | None = None, compact: bool = False) -> list[dict]:
+    """Tool definitions for the model. compact=True keeps only the first sentence of each description."""
+    chosen = [TOOLS[n] for n in names if n in TOOLS] if names else list(TOOLS.values())
+    return [{"name": t.name, "description": _first_sentence(t.description) if compact else t.description,
+             "input_schema": t.schema} for t in chosen]
 
 
 # ---------- argument validation (a small JSON-schema subset) ----------

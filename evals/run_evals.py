@@ -116,6 +116,16 @@ def score(rid: int, case: dict) -> dict:
         checks["agreed_not_overwritten"] = bool(blocks) and decs[:1] and decs[0]["status"] in ("agreed", "superseded")
         checks["conflict_recorded"] = bool(_q("SELECT 1 FROM conflicts WHERE request_id = ?", (rid,)))
     repeated = sum(1 for b in blocks if "already asked" in b["details"])
+    trace = []
+    for a in _q("SELECT actor, action, details FROM audit_log WHERE request_id = ? ORDER BY id", (rid,)):
+        d = json.loads(a["details"] or "{}")
+        if a["action"] == "llm_call":
+            if d.get("text"):
+                trace.append(f"model said: {d['text'][:200]}")
+            continue
+        extra = d.get("error") or d.get("reason") or d.get("errors") or ""
+        inp = json.dumps(d.get("input", {}))[:160] if isinstance(d, dict) else ""
+        trace.append(f"{a['actor']} {a['action']} {inp} {('-> ' + str(extra)[:200]) if extra else ''}".strip())
     return {
         "checks": checks,
         "passed": all(checks.values()),
@@ -125,6 +135,9 @@ def score(rid: int, case: dict) -> dict:
         "llm_calls": len(llm_rows),
         "cost_usd": round(sum(r["cost_usd"] or 0 for r in llm_rows), 4),
         "llm_seconds": round(sum(r["latency_ms"] or 0 for r in llm_rows) / 1000, 1),
+        "messages": [f"{m['author']}: {m['text'][:300]}" for m in
+                     _q("SELECT author, text FROM messages WHERE request_id = ? ORDER BY id", (rid,))],
+        "trace": trace,
     }
 
 

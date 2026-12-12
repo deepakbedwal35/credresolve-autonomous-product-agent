@@ -5,6 +5,8 @@ persona, revealing only what is asked. This tests whether the agent asks the RIG
 because facts it never asks for never reach it. It uses the same LLM backend as the agent,
 at low effort.
 """
+import os
+
 from opspilot.config import settings
 from opspilot.llm import AnthropicLLM, GroqLLM
 
@@ -17,7 +19,9 @@ that matches your persona, confirm it."""
 
 class Simulator:
     def __init__(self, persona: str, name: str):
-        self.llm = GroqLLM() if settings.llm_backend == "groq" else AnthropicLLM()
+        # A second Groq key (GROQ_API_KEY1), if present, keeps the simulator off the agent's rate limit.
+        self.llm = (GroqLLM(api_key=os.environ.get("GROQ_API_KEY1") or None) if settings.llm_backend == "groq"
+                    else AnthropicLLM())
         self.persona = persona
         self.name = name
 

@@ -3,10 +3,11 @@
 Honest list. Each item says what is missing, why, and what it would take.
 
 ## Not yet verified
-- **Live evaluation results are pending.** The live eval suite (`python -m evals.run_evals --live`) needs
-  Claude credentials, which were not available on the build machine. The committed results in
-  `evals/results/` are **scripted** runs: they prove the platform mechanics and the scorer, not the
-  model's judgement. Run the live suite (ideally `--repeat 3`) before the demo and commit the report.
+- **Live evaluation runs on Groq's free tier are slow and small.** With 8k tokens per minute, each
+  case takes minutes, so the committed live report covers few repeats. Scripted reports prove the
+  platform mechanics and the scorer; live reports measure the model's judgement.
+- **Open models on a small context budget** (compact mode) see less per step than a large-context
+  model would; some failures in the live report come from that, not from the platform.
 - **The UI was not checked in a browser during the build** (JavaScript syntax and all endpoints were
   checked). Click through it once before recording the demo.
 

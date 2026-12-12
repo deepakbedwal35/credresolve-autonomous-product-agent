@@ -48,6 +48,7 @@ def load_case(conn, rid: int) -> dict:
 
 
 def render_case(conn, rid: int) -> str:
+    full_evidence, evidence_chars, n_msgs = (4, 1200, 10) if settings.compact else (FULL_EVIDENCE, EVIDENCE_CHARS, 16)
     c = load_case(conn, rid)
     r = c["request"]
     out = [f"# CASE #{rid}: {r['title']}",
@@ -58,9 +59,9 @@ def render_case(conn, rid: int) -> str:
 
     out.append("\n## Conversation (most recent last)")
     msgs = c["messages"]
-    if len(msgs) > 16:
-        out.append(f"({len(msgs) - 16} earlier messages omitted; their content is captured in facts)")
-    for m in msgs[-16:]:
+    if len(msgs) > n_msgs:
+        out.append(f"({len(msgs) - n_msgs} earlier messages omitted; their content is captured in facts)")
+    for m in msgs[-n_msgs:]:
         out.append(f"[{m['created_at']}] {m['author']}: {m['text']}")
 
     out.append("\n## Facts")
@@ -75,11 +76,11 @@ def render_case(conn, rid: int) -> str:
 
     out.append("\n## Evidence")
     ev = c["evidence"]
-    for e in ev[:-FULL_EVIDENCE]:
+    for e in ev[:-full_evidence]:
         out.append(f"- #{e['id']} {e['tool']} {_short(e['input'], 120)} -> {_short(e['output'], 160)}")
-    for e in ev[-FULL_EVIDENCE:]:
+    for e in ev[-full_evidence:]:
         flag = " (ERROR)" if e["is_error"] else ""
-        out.append(f"- #{e['id']} {e['tool']}{flag} input={_short(e['input'], 300)}\n  output: {_short(e['output'], EVIDENCE_CHARS)}")
+        out.append(f"- #{e['id']} {e['tool']}{flag} input={_short(e['input'], 300)}\n  output: {_short(e['output'], evidence_chars)}")
     if not ev:
         out.append("(none yet)")
 
@@ -117,7 +118,7 @@ def render_case(conn, rid: int) -> str:
         out += [f"- on {f['target']} by {f['given_by']}: {f['correction']}" for f in c["feedback"]]
 
     first = msgs[0]["text"] if msgs else ""
-    related = knowledge.search(f"{r['title']} {first}", limit=4, conn=conn)
+    related = knowledge.search(f"{r['title']} {first}", limit=3 if settings.compact else 4, conn=conn)
     corrections = knowledge.search(f"{r['title']} {first}", limit=3, kinds=["feedback"], conn=conn)
     if related or corrections:
         out.append("\n## Possibly relevant knowledge (auto-retrieved; verify before relying on it)")

@@ -58,6 +58,11 @@ class Settings:
     effort_agent: str = field(default_factory=lambda: _env("OPSPILOT_EFFORT_AGENT", "high"))
     effort_light: str = field(default_factory=lambda: _env("OPSPILOT_EFFORT_LIGHT", "low"))
 
+    # Context budget. "compact" trims prompts for small rate limits (Groq free tier: 8k tokens/minute).
+    compact: bool = field(default_factory=lambda: _env("OPSPILOT_COMPACT", "1" if _default_backend() == "groq" else "0") == "1")
+    max_prompt_tokens: int = int(_env("OPSPILOT_MAX_PROMPT_TOKENS", "5200"))
+    max_output_tokens: int = int(_env("OPSPILOT_MAX_OUTPUT_TOKENS", "2000"))
+
     # Guardrails (enforced in code by agent/policies.py and agent/loop.py).
     max_steps_per_turn: int = int(_env("OPSPILOT_MAX_STEPS", "16"))
     max_fix_attempts: int = int(_env("OPSPILOT_MAX_FIX_ATTEMPTS", "3"))

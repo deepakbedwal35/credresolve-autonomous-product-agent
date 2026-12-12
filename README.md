@@ -19,12 +19,12 @@ OPSPILOT_LLM=scripted python -m pytest -q          # 29 tests, no API key needed
 (cd sandbox && python -m pytest -q)                # 21 sandbox tests
 ```
 
-### Claude credentials (for live mode)
-```bash
-ant auth login        # browser sign-in to the Claude Console; or set ANTHROPIC_API_KEY
-```
-The default model is `claude-opus-5-5` (`OPSPILOT_MODEL` to change). Effort is set per job
-(`OPSPILOT_EFFORT_AGENT=high`, `OPSPILOT_EFFORT_LIGHT=low` for the eval simulator).
+### Model credentials (for live mode)
+Copy `.env.example` to `.env` and set `GROQ_API_KEY` (Groq is the default backend; model
+`openai/gpt-oss-120b`). An optional second key `GROQ_API_KEY1` is used by the eval simulator.
+On Groq's free tier (8k tokens/minute) compact mode keeps each request small; runs are slow
+because calls wait for the per-minute window. Claude is also supported: `OPSPILOT_LLM=anthropic`
+with `ant auth login` or `ANTHROPIC_API_KEY`.
 
 ## Run
 
@@ -55,11 +55,16 @@ Reports go to `evals/results/`.
 Set `OPSPILOT_FAULTS` (comma-separated) or POST `/api/admin/faults` as `admin`:
 `fail_tests_once`, `tool_error:<tool>` (e.g. `tool_error:run_tests`), `llm_garbage_once`, `llm_down_once`.
 
+## Deploy
+
+`render.yaml` is a Render blueprint (Docker + 1 GB disk for the SQLite database). New > Blueprint,
+pick the repo, set `GROQ_API_KEY`. Any Docker host with a persistent volume works the same way.
+
 ## Docker
 
 ```bash
 docker build -t opspilot .
-docker run -p 8000:8000 -e ANTHROPIC_API_KEY opspilot
+docker run -p 8000:8000 -e GROQ_API_KEY -v opspilot-data:/app/opspilot_data opspilot
 ```
 
 ## Documentation

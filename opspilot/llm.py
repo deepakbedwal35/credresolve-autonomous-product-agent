@@ -96,10 +96,10 @@ class GroqLLM:
     """Groq chat completions. The loop speaks Anthropic-style messages (tool_use / tool_result blocks);
     this class converts them to OpenAI-style messages and back, so the loop stays provider-neutral."""
 
-    def __init__(self, model: str | None = None):
+    def __init__(self, model: str | None = None, api_key: str | None = None):
         import groq
         self._groq = groq
-        self.client = groq.Groq(max_retries=5, timeout=120)
+        self.client = groq.Groq(api_key=api_key, max_retries=6, timeout=180)
         self.model = model or settings.model
 
     @staticmethod
@@ -139,21 +139,27 @@ class GroqLLM:
             try:
                 resp = self.client.chat.completions.create(
                     model=self.model, messages=msgs, tools=self._tools(tools), tool_choice="auto",
-                    max_completion_tokens=8000, **self._extra(effort))
+                    max_completion_tokens=settings.max_output_tokens, **self._extra(effort))
                 break
-            except self._groq.BadRequestError as exc:
+            except self._groq.APIStatusError as exc:
+                if exc.status_code == 413:
+                    raise LLMError("request larger than the provider's tokens-per-minute limit; lower "
+                                   "OPSPILOT_MAX_PROMPT_TOKENS / OPSPILOT_MAX_OUTPUT_TOKENS") from exc
+                if not isinstance(exc, self._groq.BadRequestError):
+                    if isinstance(exc, self._groq.RateLimitError):
+                        raise LLMError("rate limited after retries (Groq token-per-minute or per-day limit)") from exc
+                    raise LLMError(f"API error {exc.status_code}: {str(exc)[:300]}") from exc
+
                 # Groq rejects a generation whose tool call is malformed; ask again with a reminder.
                 if "tool_use_failed" in str(exc) and attempt < 2:
                     msgs = msgs + [{"role": "user", "content": "Your last tool call was malformed. Call one tool "
                                                                "with valid JSON arguments that match its schema."}]
                     continue
                 raise LLMError(f"API error 400: {str(exc)[:300]}") from exc
-            except self._groq.RateLimitError as exc:
-                raise LLMError("rate limited after retries (Groq token-per-minute or per-day limit)") from exc
             except self._groq.APIConnectionError as exc:
                 raise LLMError(f"connection error: {exc}") from exc
-            except self._groq.APIStatusError as exc:
-                raise LLMError(f"API error {exc.status_code}: {str(exc)[:300]}") from exc
+        if resp is None:
+            raise LLMError("model kept producing malformed tool calls")
         latency = (time.perf_counter() - started) * 1000
 
         choice = resp.choices[0]

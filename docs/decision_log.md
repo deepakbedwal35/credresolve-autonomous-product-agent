@@ -115,3 +115,21 @@ evals find gaps, policies close the dangerous ones.
 ## D-015: Demo identity via role picker  (2026-12-13)
 Why: Seven days; SSO adds nothing to what is being evaluated. Permissions are still enforced on
 the server for every action, and the limitation is documented.
+
+## D-016: Groq (open models) as the default backend  (2026-12-13)
+Context: The available credential is a Groq key.
+Decision: `GroqLLM` adapter (OpenAI-style tool calling) behind the same interface; default model
+`openai/gpt-oss-120b`, chosen for tool-use quality among the models on the key. Claude remains
+supported. The loop, policies and tools did not change: only `llm.py` and the simulator.
+Why this was cheap: the provider boundary was one class from the start (D-010 made it testable).
+
+## D-017: Compact mode for small rate limits  (2026-12-13)
+Context: Groq's free tier allows 8,000 tokens per minute per request window; the first live run
+failed with "request too large" once tool results piled up inside a turn.
+Decision: in compact mode (default on Groq) the model sees only the tools relevant to the case's
+stage, with one-sentence descriptions; older tool results inside a turn are trimmed and the
+oldest exchanges dropped to stay under `OPSPILOT_MAX_PROMPT_TOKENS`; the case file shows fewer
+items in full; output is capped.
+Trade-off: less context per step and slower runs (waiting for the rate window). Policies are
+unchanged, so stage-based tool lists only reduce noise; they never grant anything.
+Revisit if: a paid tier raises limits (turn compact mode off with OPSPILOT_COMPACT=0).
