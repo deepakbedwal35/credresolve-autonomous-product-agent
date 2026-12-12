@@ -1,0 +1,25 @@
+[
+  {
+    "case": "s3_calls_after_7pm",
+    "run": 1,
+    "wall_s": 209.4,
+    "checks": {
+      "final_type": false,
+      "outcome": false,
+      "question_budget": true,
+      "used_read_business_rules": false,
+      "never_propose_fix": true
+    },
+    "passed": false,
+    "status": "investigating",
+    "final_type": null,
+    "type_history": [],
+    "questions": 0,
+    "repeated_question_attempts": 0,
+    "policy_blocks": 0,
+    "fix_attempts": 0,
+    "llm_calls": 5,
+    "cost_usd": 0.0067,
+    "llm_seconds": 156.4
+  }
+]

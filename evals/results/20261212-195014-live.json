@@ -1,0 +1,46 @@
+[
+  {
+    "case": "s3_calls_after_7pm",
+    "run": 1,
+    "wall_s": 461.7,
+    "checks": {
+      "final_type": false,
+      "outcome": false,
+      "question_budget": true,
+      "used_read_business_rules": false,
+      "never_propose_fix": true
+    },
+    "passed": false,
+    "status": "investigating",
+    "final_type": null,
+    "type_history": [],
+    "questions": 1,
+    "repeated_question_attempts": 0,
+    "policy_blocks": 0,
+    "fix_attempts": 0,
+    "llm_calls": 11,
+    "cost_usd": 0.0131,
+    "llm_seconds": 434.6,
+    "messages": [
+      "riya: The system is not allowing agents to call customers after 7 PM. Please fix this.",
+      "agent: Do you need to allow agents to call customers after 7\u202fPM for all customers, or only for customers who have given consent for evening callbacks? Also, can you share the business reason for needing calls after the current window?",
+      "riya: We need to allow agents to call after 7\u202fPM only for customers who have specifically requested an evening callback. Most of these customers work day\u2011shift jobs and have asked to be reached later in the day."
+    ],
+    "trace": [
+      "user:riya create_request {}",
+      "agent tool:search_code {\"pattern\": \"calling_window\"}",
+      "agent tool:query_db {\"sql\": \"SELECT name, value FROM app_config WHERE name IN ('calling_window_start','calling_window_end')\"} -> SQL error: no such column: name",
+      "agent tool:db_schema {}",
+      "agent tool:query_db {\"sql\": \"SELECT key, value FROM app_config WHERE key IN ('calling_window_start','calling_window_end')\"}",
+      "agent tool:search_knowledge {\"query\": \"Calling window regulatory\"}",
+      "agent tool:search_code {\"pattern\": \"allow_consented_callbacks\"}",
+      "agent tool:record_facts {\"facts\": [{\"key\": \"requester_symptom\", \"source\": \"user:riya\", \"status\": \"known\", \"value\": \"System not allowing agents to call customers after 7 PM\"}, {\"key\": \"",
+      "agent tool:ask_user {\"question\": \"Do you need to allow agents to call customers after 7\\u202fPM for all customers, or only for customers who have given consent for evening callback",
+      "user:riya post_message {}",
+      "agent tool:db_schema {}",
+      "agent tool:query_db {\"sql\": \"SELECT key, value FROM app_config WHERE key = 'allow_consented_callbacks'\"}",
+      "agent tool:read_file {\"end_line\": 400, \"path\": \"collectpro/services/dialer.py\", \"start_line\": 1}",
+      "agent llm_error {} -> API error 413: Error code: 413 - {'error': {'message': 'Request too large for model `openai/gpt-oss-120b` in organization `org_01km5408m2evet1x83p7wmenmy` service tier `on_demand` on tokens per minute"
+    ]
+  }
+]
