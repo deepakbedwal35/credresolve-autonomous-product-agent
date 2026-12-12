@@ -1,0 +1,42 @@
+"""HTTP layer: RBAC is enforced on every action, not just hidden in the UI."""
+from fastapi.testclient import TestClient
+
+from opspilot import service
+from opspilot.app import app
+from evals import scenarios
+from evals.runner import run_scenario
+from conftest import script
+
+
+def client():
+    c = TestClient(app)
+    service.ASYNC_AGENT = False   # run agent turns inline so tests are deterministic
+    return c
+
+
+def test_requester_cannot_approve_or_see_others_cases():
+    c = client()
+    rid = run_scenario({"events": scenarios.SCENARIO_3["events"][:2]})["request_id"]
+    aid = c.get(f"/api/cases/{rid}", params={"user": "riya"}).json()["approvals"][0]["id"]
+    r = c.post(f"/api/approvals/{aid}", json={"user": "riya", "approve": True})
+    assert r.status_code == 403 and "not allowed" in r.json()["detail"]
+    r = c.post(f"/api/approvals/{aid}", json={"user": "priya", "approve": True})   # a PM is not compliance
+    assert r.status_code == 403
+    assert c.get(f"/api/cases/{rid}", params={"user": "omar"}).status_code == 403
+    assert c.get(f"/api/cases/{rid}/audit", params={"user": "riya"}).status_code == 403
+    assert c.get(f"/api/cases/{rid}/audit", params={"user": "eshan"}).status_code == 200
+
+
+def test_create_and_read_case_over_http():
+    c = client()
+    script({"tool": "ask_user", "input": {"question": "Which report?", "why": "scope"}})
+    rid = c.post("/api/cases", json={"user": "omar", "text": "We need to download reports"}).json()["id"]
+    data = c.get(f"/api/cases/{rid}", params={"user": "omar"}).json()
+    assert data["messages"][-1]["text"] == "Which report?"
+    assert data["permissions"]["approve_prd"] is False
+
+
+def test_only_admin_can_inject_faults():
+    c = client()
+    assert c.post("/api/admin/faults", json={"user": "eshan", "faults": ["fail_tests_once"]}).status_code == 403
+    assert c.post("/api/admin/faults", json={"user": "admin", "faults": []}).status_code == 200
