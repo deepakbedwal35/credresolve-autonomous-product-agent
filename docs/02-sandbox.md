@@ -9,7 +9,6 @@ scenarios are real investigations, not scripts.
 
 ```bash
 cd sandbox
-source .venv/bin/activate
 python -m collectpro.seed          # fresh DB in data/collectpro.db + history in logs/app.log
 uvicorn collectpro.main:app --reload --port 8001
 python -m pytest -q                # 21 tests, all pass

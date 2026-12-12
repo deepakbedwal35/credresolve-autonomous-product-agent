@@ -10,19 +10,13 @@ and keeps an audit trail of every decision.
 
 ## Setup
 
-Requirements: Python 3.11+, git, [uv](https://docs.astral.sh/uv/) (or pip).
+Requirements: Python 3.11+ (conda `base` works) and git. One environment for everything.
 
 ```bash
-# 1. The sandbox app OpsPilot investigates
-cd sandbox
-uv venv .venv && uv pip install --python .venv/bin/python -e ".[dev]"
-.venv/bin/python -m collectpro.seed          # deterministic data + logs
-.venv/bin/python -m pytest -q                # 21 tests pass
-cd ..
-
-# 2. OpsPilot
-uv venv .venv && uv pip install --python .venv/bin/python -e ".[dev]" tzdata
-OPSPILOT_LLM=scripted .venv/bin/python -m pytest -q     # 29 tests, no API key needed
+pip install -r requirements.txt
+cd sandbox && python -m collectpro.seed && cd ..   # sandbox data + logs (deterministic)
+OPSPILOT_LLM=scripted python -m pytest -q          # 29 tests, no API key needed
+(cd sandbox && python -m pytest -q)                # 21 sandbox tests
 ```
 
 ### Claude credentials (for live mode)
@@ -35,14 +29,14 @@ The default model is `claude-opus-5-5` (`OPSPILOT_MODEL` to change). Effort is s
 ## Run
 
 ```bash
-.venv/bin/uvicorn opspilot.app:app --port 8000          # live: Claude makes the decisions
+uvicorn opspilot.app:app --port 8000          # live: Claude makes the decisions
 open http://localhost:8000                               # pick a user/role top-left
 ```
 
 Offline demo of the mechanics (no API key): replay the five scenarios into the local database.
 ```bash
-OPSPILOT_LLM=scripted .venv/bin/python -m opspilot.cli demo
-OPSPILOT_LLM=scripted .venv/bin/uvicorn opspilot.app:app --port 8000
+OPSPILOT_LLM=scripted python -m opspilot.cli demo
+OPSPILOT_LLM=scripted uvicorn opspilot.app:app --port 8000
 ```
 
 Demo users: `riya`, `omar` (requesters), `priya` (PM), `eshan` (engineer), `chitra` (compliance
@@ -51,8 +45,8 @@ approver), `admin` (can inject faults).
 ## Evaluate
 
 ```bash
-OPSPILOT_LLM=scripted .venv/bin/python -m evals.run_evals --scripted   # harness + mechanics
-.venv/bin/python -m evals.run_evals --live --repeat 3                  # the model's decisions
+OPSPILOT_LLM=scripted python -m evals.run_evals --scripted   # harness + mechanics
+python -m evals.run_evals --live --repeat 3                  # the model's decisions
 ```
 Reports go to `evals/results/`.
 

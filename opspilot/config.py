@@ -1,5 +1,6 @@
 """All settings in one place. Every value can be overridden with an environment variable."""
 import os
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -17,8 +18,8 @@ class Settings:
 
     # The application under investigation.
     sandbox_dir: Path = field(default_factory=lambda: Path(_env("OPSPILOT_SANDBOX", str(ROOT / "sandbox"))))
-    sandbox_python: Path = field(default_factory=lambda: Path(_env(
-        "OPSPILOT_SANDBOX_PYTHON", str(ROOT / "sandbox" / ".venv" / "bin" / "python"))))
+    # The sandbox's tests run with the same Python as OpsPilot (one environment for everything).
+    sandbox_python: Path = field(default_factory=lambda: Path(_env("OPSPILOT_SANDBOX_PYTHON", sys.executable)))
 
     sandbox_db: Path = field(default_factory=lambda: Path(_env(
         "OPSPILOT_SANDBOX_DB", str(ROOT / "sandbox" / "data" / "collectpro.db"))))
