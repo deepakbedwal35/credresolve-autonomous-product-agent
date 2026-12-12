@@ -60,11 +60,22 @@ def check(tool: str, args: dict, request_id: int) -> Verdict:
 
 # ---------- per-tool rules ----------
 
+APPROVAL_WORDS = ("approval", "approve", "sign-off", "signoff", "exemption", "authoriz", "authoris")
+
+
+def same_question(a: str, b: str) -> bool:
+    return difflib.SequenceMatcher(None, _norm(a), _norm(b)).ratio() > 0.85
+
+
 def _ask_user(conn, req, args) -> Verdict:
     asked = store.rows(conn, "SELECT text, status FROM questions WHERE request_id = ?", (req["id"],))
-    new = _norm(args["question"])
+    text = args["question"].lower()
+    if req["type"] in ("config", "bug", None) and any(w in text for w in APPROVAL_WORDS) \
+            and not args.get("target_user"):
+        return deny("approvals come from the approver role, not the requester: use "
+                    "request_approval(kind='config_change') with the setting that meets the need")
     for q in asked:
-        if difflib.SequenceMatcher(None, new, _norm(q["text"])).ratio() > 0.85:
+        if same_question(args["question"], q["text"]):
             return deny(f"this question was already asked (\"{q['text']}\"); use the answer you have or "
                         "ask something different")
     if args.get("target_user") and not store.user_by_name(conn, args["target_user"]):

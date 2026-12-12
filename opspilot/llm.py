@@ -99,7 +99,7 @@ class GroqLLM:
     def __init__(self, model: str | None = None, api_key: str | None = None):
         import groq
         self._groq = groq
-        self.client = groq.Groq(api_key=api_key, max_retries=6, timeout=180)
+        self.client = groq.Groq(api_key=api_key, max_retries=2, timeout=180)
         self.model = model or settings.model
 
     @staticmethod
@@ -135,12 +135,24 @@ class GroqLLM:
         msgs = self._messages(system, messages)
         started = time.perf_counter()
         resp = None
-        for attempt in range(3):
+        rate_waits = 0
+        attempt = 0
+        while attempt < 3:
+            attempt += 1
             try:
                 resp = self.client.chat.completions.create(
                     model=self.model, messages=msgs, tools=self._tools(tools), tool_choice="auto",
                     max_completion_tokens=settings.max_output_tokens, **self._extra(effort))
                 break
+            except self._groq.RateLimitError as exc:
+                # Per-minute window full: wait as long as the server says, a few times, then give up.
+                if rate_waits < 6 and "per day" not in str(exc).lower():
+                    rate_waits += 1
+                    attempt -= 1
+                    wait = float(exc.response.headers.get("retry-after", 20) or 20)
+                    time.sleep(min(max(wait, 2.0), 65.0))
+                    continue
+                raise LLMError("rate limited (Groq tokens-per-minute or per-day limit)") from exc
             except self._groq.APIStatusError as exc:
                 if exc.status_code == 413:
                     raise LLMError("request larger than the provider's tokens-per-minute limit; lower "
@@ -151,7 +163,7 @@ class GroqLLM:
                     raise LLMError(f"API error {exc.status_code}: {str(exc)[:300]}") from exc
 
                 # Groq rejects a generation whose tool call is malformed; ask again with a reminder.
-                if "tool_use_failed" in str(exc) and attempt < 2:
+                if "tool_use_failed" in str(exc) and attempt < 3:
                     msgs = msgs + [{"role": "user", "content": "Your last tool call was malformed. Call one tool "
                                                                "with valid JSON arguments that match its schema."}]
                     continue

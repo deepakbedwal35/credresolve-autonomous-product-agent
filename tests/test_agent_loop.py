@@ -65,3 +65,22 @@ def test_every_llm_call_is_audited_with_cost_fields():
     rid, _ = service.create_request("riya", "anything")
     calls = q("SELECT model, input_tokens, latency_ms FROM audit_log WHERE request_id = ? AND action = 'llm_call'", (rid,))
     assert len(calls) == 1 and calls[0]["model"] == "scripted"
+
+
+def test_requester_is_not_asked_for_approval_and_lookups_are_reused():
+    from opspilot import llm, service
+    llm.set_llm(llm.ScriptedLLM([
+        {"tool": "read_business_rules", "input": {}},
+        {"tool": "read_business_rules", "input": {}},
+        {"tool": "classify", "input": {"type": "config", "confidence": 0.8, "rationale": "BR-001"}},
+        {"tool": "ask_user", "input": {"question": "Do you have compliance approval for this?", "why": "x"}},
+        {"tool": "wait", "input": {"reason": "done"}},
+    ]))
+    rid, _ = service.create_request("riya", "Calls are blocked after 7 PM")
+    rows = q("SELECT action, details FROM audit_log WHERE request_id = ? ORDER BY id", (rid,))
+    actions = [r["action"] for r in rows]
+    assert "repeat_lookup" in actions
+    assert q("SELECT COUNT(*) AS n FROM evidence WHERE request_id = ? AND tool = 'read_business_rules'", (rid,))[0]["n"] == 1
+    blocked = [r["details"] for r in rows if r["action"] == "blocked"]
+    assert any("approver role" in b for b in blocked)
+    assert q("SELECT COUNT(*) AS n FROM questions WHERE request_id = ?", (rid,))[0]["n"] == 0

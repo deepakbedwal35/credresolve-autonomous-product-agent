@@ -11,6 +11,7 @@
 See docs/05-agent-loop.md.
 """
 import json
+from datetime import datetime, timezone
 import threading
 import traceback
 
@@ -183,6 +184,27 @@ def _run_turn(request_id: int, trigger: str, detail: str) -> dict:
         return {"outcome": "crashed", "steps": steps, "run_id": run_id, "error": repr(exc)}
 
 
+# Lookups whose answer cannot change during a case, and lookups whose answer is fresh for a few minutes.
+STATIC_LOOKUPS = {"read_business_rules", "db_schema", "search_code", "read_file", "list_files", "search_knowledge"}
+FRESH_LOOKUPS = {"query_db", "read_logs", "call_api"}
+
+
+def _repeat_lookup(request_id: int, name: str, args: dict) -> dict | None:
+    if name not in STATIC_LOOKUPS | FRESH_LOOKUPS:
+        return None
+    with store.db() as conn:
+        prev = store.row(conn, "SELECT id, output, created_at FROM evidence WHERE request_id = ? AND tool = ? "
+                               "AND input = ? AND is_error = 0 ORDER BY id DESC LIMIT 1",
+                         (request_id, name, json.dumps(args)))
+    if not prev:
+        return None
+    if name in FRESH_LOOKUPS:
+        age = datetime.now(timezone.utc) - datetime.fromisoformat(prev["created_at"])
+        if age.total_seconds() > 600:
+            return None
+    return prev
+
+
 def _execute(ctx: Ctx, name: str, args: dict) -> tuple[str, bool, str]:
     """Validate, check policy, run. Returns (content for the model, is_error, control)."""
     errors = validate(name, args)
@@ -196,6 +218,12 @@ def _execute(ctx: Ctx, name: str, args: dict) -> tuple[str, bool, str]:
         return f"BLOCKED by policy: {verdict.reason}", True, CONTINUE
 
     spec = TOOLS[name]
+    cached = _repeat_lookup(ctx.request_id, name, args)
+    if cached:
+        audit.log(ctx.request_id, "agent", "repeat_lookup", {"tool": name, "input": args, "evidence_id": cached["id"]})
+        return (f"You already ran this (evidence #{cached['id']}); reusing that result, do not repeat it: "
+                f"{cached['output'][:1500]}"), False, CONTINUE
+
     if faults.is_on(f"tool_error:{name}"):
         result, error = None, f"injected fault: {name} is unavailable"
     else:
