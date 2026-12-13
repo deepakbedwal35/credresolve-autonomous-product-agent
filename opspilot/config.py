@@ -62,6 +62,7 @@ class Settings:
     compact: bool = field(default_factory=lambda: _env("OPSPILOT_COMPACT", "1" if _default_backend() == "groq" else "0") == "1")
     max_prompt_tokens: int = int(_env("OPSPILOT_MAX_PROMPT_TOKENS", "5200"))
     max_output_tokens: int = int(_env("OPSPILOT_MAX_OUTPUT_TOKENS", "2000"))
+    max_rate_wait: float = float(_env("OPSPILOT_MAX_RATE_WAIT", "300"))   # seconds to wait on a provider rate limit
 
     # Guardrails (enforced in code by agent/policies.py and agent/loop.py).
     max_steps_per_turn: int = int(_env("OPSPILOT_MAX_STEPS", "16"))

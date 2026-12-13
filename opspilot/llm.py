@@ -161,9 +161,10 @@ class GroqLLM:
                     max_completion_tokens=settings.max_output_tokens, **self._extra(effort))
                 break
             except self._groq.RateLimitError as exc:
-                # Short waits (per-minute window) are retried; a long wait means the daily quota is used up.
+                # Waits up to max_rate_wait seconds are retried; longer means the quota is used up for now.
                 wait = _retry_seconds(exc)
-                if rate_waits < 6 and wait <= 90:
+                # The daily quota is a rolling window, so a few minutes' wait often frees enough tokens.
+                if rate_waits < 6 and wait <= settings.max_rate_wait:
                     rate_waits += 1
                     attempt -= 1
                     time.sleep(max(wait, 2.0))
