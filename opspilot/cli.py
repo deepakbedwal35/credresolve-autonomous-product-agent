@@ -25,7 +25,7 @@ def main() -> None:
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("init")
     d = sub.add_parser("demo")
-    d.add_argument("--live", action="store_true", help="let Claude decide instead of replaying scripts")
+    d.add_argument("--live", action="store_true", help="let the configured model decide instead of replaying scripts")
     a = sub.add_parser("ask")
     a.add_argument("user")
     a.add_argument("text")
