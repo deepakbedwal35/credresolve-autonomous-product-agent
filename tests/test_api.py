@@ -59,3 +59,14 @@ def test_demo_loader_is_admin_only_and_runs_in_a_separate_process(monkeypatch):
     assert c.post("/api/admin/load_demo", json={"user": "admin"}).json()["status"] == "started"
     assert started["cmd"][-2:] == ["opspilot.cli", "demo"] and started["env"]["OPSPILOT_LLM"] == "scripted"
     assert c.get("/api/admin/load_demo", params={"user": "admin"}).json()["status"].startswith("finished")
+
+
+def test_roles_are_described_and_sandbox_overview_is_read_only():
+    c = client()
+    users = {u["name"]: u for u in c.get("/api/users").json()}
+    assert "approve settings changes" in users["chitra"]["can"]
+    assert "approve settings changes" not in users["priya"]["can"]
+    d = c.get("/api/sandbox/overview", params={"user": "riya"}).json()
+    assert d["totals"] and {"dashboard_paise", "ledger_paise"} <= set(d["totals"][0])
+    assert any(x["key"] == "calling_window_end" for x in d["config"])
+    assert c.get("/sandbox").status_code == 200

@@ -18,7 +18,7 @@ from . import audit, faults, knowledge, service, store, worker
 from .agent.loop import _lock_for, resume_interrupted
 from .agent.state import summarize_for_api
 from .config import ROOT, settings
-from .rbac import Forbidden, can, require
+from .rbac import Forbidden, can, describe, require
 
 STATIC = Path(__file__).parent / "static"
 
@@ -67,7 +67,37 @@ def health():
 @app.get("/api/users")
 def users():
     with store.db() as conn:
-        return store.rows(conn, "SELECT name, role FROM users ORDER BY id")
+        rows = store.rows(conn, "SELECT name, role FROM users ORDER BY id")
+    return [{**r, "can": describe(r["role"])} for r in rows]
+
+
+@app.get("/sandbox")
+def sandbox_page():
+    return FileResponse(STATIC / "sandbox.html")
+
+
+@app.get("/api/sandbox/overview")
+def sandbox_overview(user: str, days: int = 7):
+    """What the sandbox app (CollectPro) currently shows: dashboard vs finance ledger per business day,
+    settings, WhatsApp delivery and recent warnings. Read-only, through the same tools the agent uses."""
+    require(_user(user), "view_sandbox")
+    from .tools.investigate import call_api, query_db, read_logs
+    dates = [r["d"] for r in query_db(
+        "SELECT DISTINCT substr(paid_at, 1, 10) AS d FROM payments ORDER BY d DESC LIMIT %d" % max(1, min(days, 30)))["rows"]]
+    totals = []
+    for d in dates:
+        dash = call_api("/api/dashboard/collections", {"date": d})["body"]
+        ledger = call_api("/api/reports/ledger", {"date": d})["body"]
+        totals.append({"date": d, "dashboard_paise": dash.get("total_paise"), "dashboard_count": dash.get("payment_count"),
+                       "ledger_paise": ledger.get("total_paise"), "ledger_count": ledger.get("payment_count")})
+    queue = call_api("/api/dialer/queue/3")
+    notif = query_db("SELECT status, COUNT(*) AS n FROM notifications GROUP BY status")["rows"]
+    summary = read_logs(limit=1)["counts_by_message"]
+    problems = {k: v for k, v in summary.items() if not k.startswith("INFO")}
+    latest = read_logs(level="ERROR", limit=3)["latest"] + read_logs(level="WARNING", limit=3)["latest"]
+    return {"totals": totals, "config": call_api("/api/config")["body"],
+            "dialer_queue_ms": queue["latency_ms"], "dialer_queue_size": len(queue["body"]) if isinstance(queue["body"], list) else None,
+            "notifications": notif, "log_problems": problems, "latest_problems": latest}
 
 
 @app.get("/api/cases")

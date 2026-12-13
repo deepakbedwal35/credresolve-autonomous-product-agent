@@ -64,6 +64,7 @@
   <select id="user"></select>
   <span class="meta" id="role"></span>
   <span class="sp"></span>
+  <a class="meta" href="/sandbox" target="_blank">Sandbox app ↗</a>
   <span class="meta" id="health"></span>
 </header>
 <main>
@@ -109,7 +110,8 @@ async function init() {
   setInterval(refreshList, 4000);
 }
 
-async function refreshAll() { $("#role").textContent = USERS.find(u => u.name === ME)?.role || ""; await refreshList(); await refreshCase(); }
+async function refreshAll() { const u = USERS.find(u => u.name === ME);
+  $("#role").textContent = u ? u.role : ""; $("#role").title = u ? "Can: " + u.can.join(", ") : ""; await refreshList(); await refreshCase(); }
 
 async function refreshList() {
   const cases = await api(`/api/cases?user=${ME}`);

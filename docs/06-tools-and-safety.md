@@ -42,8 +42,20 @@ Not by asking the model nicely. By making it impossible:
 | Approve config change | | | | ✓ | ✓ |
 | Review/accept PR, take escalation | | | ✓ | | ✓ |
 | Update ticket status | | ✓ | ✓ | | ✓ |
-| Inject faults (demo) | | | | | ✓ |
 | Correct AI decisions (feedback) | | ✓ | ✓ | ✓ | ✓ |
+| Reopen a case | ✓ (own) | ✓ | ✓ | | ✓ |
+| View the sandbox app (`/sandbox`) | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Inject faults, load demo data | | | | | ✓ |
+
+In one line per role:
+- **requester**: raise problems, talk to the agent, see and reopen only their own cases.
+- **pm**: everything a requester can, plus see all cases and the audit log, approve PRDs, resolve conflicts, update tickets.
+- **engineer**: see all, review and merge the agent's PRs, update tickets.
+- **approver** (compliance): see all; the only role that can approve a settings change.
+- **admin**: everything, plus fault injection and demo data.
+
+The code (`opspilot/rbac.py`) is written the same way, role -> allowed actions; the UI shows the list
+when you hover over the role name.
 
 Checked by `rbac.require()` inside `service.py`, which every HTTP endpoint goes through, so the UI
 can't bypass it. (The agent's own limits are separate: `agent/policies.py`, below.) For the demo, "login" can be a role picker; the enforcement is still real.

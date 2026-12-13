@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CollectPro sandbox</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --line:#e2e2e2; --muted:#666; --bad:#b3261e; --ok:#1e7a34; }
+  body { font: 14px/1.45 system-ui, sans-serif; margin: 0; color:#1c1c1c; background:#fafafa; }
+  header { display:flex; gap:12px; align-items:center; padding:10px 18px; background:#fff; border-bottom:1px solid var(--line); }
+  h1 { font-size:17px; margin:0; } h2 { font-size:15px; margin:0 0 8px; }
+  main { display:grid; grid-template-columns: 1.4fr 1fr; gap:16px; padding:16px 18px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:12px 14px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  td, th { border-bottom:1px solid var(--line); padding:5px 6px; text-align:right; }
+  td:first-child, th:first-child { text-align:left; }
+  .bad { color:var(--bad); font-weight:600; } .ok { color:var(--ok); }
+  .meta { color:var(--muted); font-size:12px; }
+  pre { white-space:pre-wrap; font-size:12px; margin:4px 0; }
+  .sp { flex:1; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>CollectPro sandbox</h1>
+  <span class="meta">the demo application OpsPilot investigates (read-only view)</span>
+  <span class="sp"></span>
+  <button id="reload">Refresh</button>
+  <a class="meta" href="/">← OpsPilot</a>
+</header>
+<main>
+  <section class="card">
+    <h2>Collections: dashboard vs finance ledger</h2>
+    <div class="meta">Same business day, two numbers. A difference is Scenario 1's bug.</div>
+    <table id="totals"><tr><td>Loading…</td></tr></table>
+  </section>
+  <section class="card">
+    <h2>Settings (app_config)</h2>
+    <table id="config"></table>
+    <h2 style="margin-top:14px">Dialer</h2>
+    <div id="dialer" class="meta"></div>
+    <h2 style="margin-top:14px">WhatsApp reminders</h2>
+    <div id="notif" class="meta"></div>
+  </section>
+  <section class="card" style="grid-column: 1 / -1">
+    <h2>Recent warnings and errors (app log)</h2>
+    <div id="logs"></div>
+  </section>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const rupees = p => p == null ? "–" : "₹" + (p / 100).toLocaleString("en-IN", {maximumFractionDigits: 0});
+const user = localStorage.getItem("opspilot-user") || "riya";
+
+async function load() {
+  const r = await fetch(`/api/sandbox/overview?user=${encodeURIComponent(user)}`);
+  if (!r.ok) { $("#totals").innerHTML = `<tr><td>${esc((await r.json()).detail || r.status)}</td></tr>`; return; }
+  const d = await r.json();
+  $("#totals").innerHTML = `<tr><th>Business day</th><th>Dashboard</th><th>Ledger</th><th>Difference</th></tr>` +
+    d.totals.map(t => { const diff = (t.dashboard_paise ?? 0) - (t.ledger_paise ?? 0);
+      return `<tr><td>${esc(t.date)}</td><td>${rupees(t.dashboard_paise)} <span class="meta">(${t.dashboard_count})</span></td>
+        <td>${rupees(t.ledger_paise)} <span class="meta">(${t.ledger_count})</span></td>
+        <td class="${diff ? "bad" : "ok"}">${diff ? rupees(diff) : "match"}</td></tr>`; }).join("");
+  $("#config").innerHTML = d.config.map(c => `<tr><td title="${esc(c.description)}">${esc(c.key)}</td>
+    <td><b>${esc(c.value)}</b> <span class="meta">by ${esc(c.updated_by)}</span></td></tr>`).join("");
+  $("#dialer").innerHTML = `Agent queue (agent 3): ${d.dialer_queue_size ?? "?"} customers, loaded in
+    <b class="${d.dialer_queue_ms > 500 ? "bad" : "ok"}">${d.dialer_queue_ms} ms</b>`;
+  $("#notif").innerHTML = d.notifications.map(n => `${esc(n.status)}: <b>${n.n}</b>`).join(" · ") || "none";
+  const counts = Object.entries(d.log_problems).map(([k, n]) => `<tr><td>${esc(k)}</td><td>${n}</td></tr>`).join("");
+  $("#logs").innerHTML = (counts ? `<table><tr><th>Message</th><th>Count</th></tr>${counts}</table>` : `<div class="meta">No warnings or errors.</div>`) +
+    `<div class="meta" style="margin-top:8px">Latest</div>` + d.latest_problems.map(w => {
+      const extra = Object.entries(w).filter(([k]) => !["ts","level","logger","msg"].includes(k)).map(([k, v]) => `${k}=${v}`).join(" ");
+      return `<pre><span class="meta">${esc(w.ts)}</span> <b>${esc(w.level)}</b> ${esc(w.logger)}: ${esc(w.msg)} <span class="meta">${esc(extra)}</span></pre>`; }).join("");
+}
+$("#reload").onclick = load;
+load();
+</script>
+</body>
+</html>
