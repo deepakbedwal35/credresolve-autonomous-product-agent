@@ -13,7 +13,7 @@ the policy layer and are audited.
 | `search_code(pattern)` / `read_file(path)` | Look at source | Restricted to `sandbox/`; no secrets files |
 | `read_business_rules()` | Reads `sandbox/docs/business_rules.md` | Read-only |
 | `search_knowledge(query)` | FTS search over past bugs, PRDs, docs, feedback | Read-only |
-| `propose_fix(hypothesis, edits)` | Creates a **git worktree on a new branch** `opspilot/case-<id>-attempt-<n>`, applies exact-text edits, commits | Never on `main`; never touches the live DB |
+| `propose_fix(hypothesis, edits)` | Creates a **git worktree on a new branch** `opspilot/case-<id>-attempt-<n>-<random>` (unique even after a database reset), applies exact-text edits, commits | Never on `main`; never touches the live DB |
 | `run_tests(attempt_id, selection)` | Runs pytest in that worktree with a temp DB | Timeout; output saved as evidence |
 | `call_api_on_branch(attempt_id, path, params)` | Runs an endpoint with the attempt's code against a **copy** of the real data | Snapshot DB; proves the symptom is gone |
 | `create_pr(attempt_id, title, body)` | Writes the PR (body + diff) to `opspilot_data/prs/`; pushes and runs `gh pr create` only if `OPSPILOT_PUSH_PRS=1` | Opens for review only; **never merges** |

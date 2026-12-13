@@ -163,3 +163,10 @@ Decision: on a model error the agent posts one "can't reach the AI model, your m
 message, and the worker retries cases whose latest run failed for that reason after 10 minutes (for
 up to 48 hours). Demo cases are loaded through an admin endpoint that starts a separate process, so
 its scripted model and injected faults cannot leak into live cases.
+
+## D-021: Unique fix branch names  (2026-12-13)
+Context: Reloading the demo into a fresh database restarted case ids at 1, but branches like
+opspilot/case-1-attempt-1 from the previous database still existed (checked out in old worktrees),
+so every fix attempt failed with "branch already exists" and the demo showed no fixes.
+Decision: branch and worktree names get a random suffix (case-1-attempt-1-3cd1b2). Old branches are
+left alone rather than deleted automatically: they may belong to another database's open PRs.

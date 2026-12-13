@@ -1,10 +1,11 @@
 """Proposing, testing and submitting fixes, without ever touching the live checkout.
 
-Every fix attempt gets its own git worktree on a new branch (opspilot/case-<id>-attempt-<n>).
+Every fix attempt gets its own git worktree on a new branch (opspilot/case-<id>-attempt-<n>-<random>).
 Tests run there against a throwaway database. A pull request is opened for a human to review;
 merging is not something OpsPilot can do. See docs/06-tools-and-safety.md.
 """
 import os
+import secrets
 import shutil
 import subprocess
 import tempfile
@@ -56,12 +57,12 @@ def apply_edits(sandbox_root: Path, edits: list[dict]) -> None:
 
 
 def create_attempt_worktree(request_id: int, attempt_no: int, edits: list[dict], message: str) -> dict:
-    branch = f"{settings.branch_prefix}/case-{request_id}-attempt-{attempt_no}"
-    path = settings.worktrees_dir / f"case-{request_id}-attempt-{attempt_no}"
-    if path.exists():
-        _git("worktree", "remove", "--force", str(path), check=False)
-        shutil.rmtree(path, ignore_errors=True)
-    _git("branch", "-D", branch, check=False)
+    # A random suffix keeps names unique even when case ids restart (fresh database, same repository):
+    # branches from an earlier database must never block or be overwritten by a new attempt.
+    name = f"case-{request_id}-attempt-{attempt_no}-{secrets.token_hex(3)}"
+    branch = f"{settings.branch_prefix}/{name}"
+    path = settings.worktrees_dir / name
+    _git("worktree", "prune", check=False)   # forget worktrees whose folders were deleted
     settings.worktrees_dir.mkdir(parents=True, exist_ok=True)
     _git("worktree", "add", "-q", "-b", branch, str(path), "HEAD")
     sandbox_root = path / SANDBOX_REL

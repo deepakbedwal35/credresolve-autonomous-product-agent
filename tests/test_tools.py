@@ -62,3 +62,12 @@ def test_duplicate_candidates_are_found_and_shown_in_the_case_file():
         assert [d["id"] for d in found] == [first]
         assert f"case #{first}" in render_case(conn, second)
         assert "Possible duplicates" not in render_case(conn, other)
+
+
+def test_fix_branches_stay_unique_when_case_ids_repeat():
+    """A reset database restarts case ids at 1; old branches must not block new attempts."""
+    from opspilot.tools import fixer
+    edit = [{"path": "docs/notes_test.md", "old_text": "", "new_text": "test note"}]
+    a = fixer.create_attempt_worktree(1, 1, edit, "first database")
+    b = fixer.create_attempt_worktree(1, 1, edit, "second database, same case id")
+    assert a["branch"] != b["branch"]
