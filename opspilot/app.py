@@ -71,6 +71,14 @@ def users():
     return [{**r, "can": describe(r["role"])} for r in rows]
 
 
+@app.get("/favicon.ico")
+def favicon():
+    from fastapi.responses import Response
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="3" '
+           'fill="#2f5bea"/><text x="8" y="12" font-size="10" text-anchor="middle" fill="#fff">O</text></svg>')
+    return Response(svg, media_type="image/svg+xml")
+
+
 @app.get("/sandbox")
 def sandbox_page():
     return FileResponse(STATIC / "sandbox.html")
@@ -118,6 +126,8 @@ def get_case(rid: int, user: str):
             raise HTTPException(403, "you can only see your own cases")
         data = summarize_for_api(conn, rid)
         data["agent_running"] = bool(store.row(conn, "SELECT 1 AS x FROM agent_runs WHERE request_id = ? AND status = 'running'", (rid,)))
+        last = store.row(conn, "SELECT status, error FROM agent_runs WHERE request_id = ? ORDER BY id DESC LIMIT 1", (rid,))
+        data["model_unavailable"] = bool(last and last["status"] == "failed" and (last["error"] or "").startswith("LLM unavailable"))
         data["prd_history"] = store.rows(conn, "SELECT version, change_note, created_at FROM prd_versions WHERE request_id = ? ORDER BY version", (rid,))
         data["permissions"] = {p: can(u["role"], p) for p in
                                ["approve_prd", "approve_config", "resolve_conflict", "review_pr", "update_ticket",
@@ -177,10 +187,11 @@ class Message(BaseModel):
 
 @app.post("/api/cases/{rid}/messages")
 def post_message(rid: int, body: Message):
-    if _lock_for(rid).locked():
-        raise HTTPException(409, "OpsPilot is still working on this case; try again in a moment")
+    # Always accepted. If the agent is mid-turn, the new turn queues on the case lock and starts
+    # when the current one ends, with this message in its case file.
+    queued = _lock_for(rid).locked()
     service.post_message(body.user, rid, body.text)
-    return {"ok": True}
+    return {"ok": True, "queued": queued}
 
 
 class Decision(BaseModel):

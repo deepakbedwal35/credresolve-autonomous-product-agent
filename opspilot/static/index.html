@@ -149,8 +149,9 @@ function renderChat() {
     <div class="msgs" id="msgs">${DATA.messages.map(m => `
       <div class="msg ${m.author === "agent" ? "agent" : (m.author === ME ? "me" : "")}"><div class="who">${esc(m.author === "agent" ? "OpsPilot" : m.author)} · ${esc(m.created_at)}</div>${esc(m.text)}</div>`).join("")}
     </div>
-    ${DATA.agent_running ? `<div class="working">OpsPilot is working…</div>` : ""}
-    <div class="composer"><textarea id="reply" placeholder="Reply as ${ME}…"></textarea><button id="send" ${DATA.agent_running ? "disabled" : ""}>Send</button></div>`;
+    ${DATA.agent_running ? `<div class="working">OpsPilot is working… you can still reply; it reads new messages when this step ends.</div>`
+      : DATA.model_unavailable ? `<div class="working">Waiting for the AI model (provider limit). Messages are saved; the case resumes automatically.</div>` : ""}
+    <div class="composer"><textarea id="reply" placeholder="Reply as ${ME}…"></textarea><button id="send">Send</button></div>`;
   $("#reply").value = keep;
   $("#msgs").scrollTop = 1e9;
   $("#send").onclick = async () => { const text = $("#reply").value.trim(); if (!text) return;

@@ -70,3 +70,25 @@ def test_roles_are_described_and_sandbox_overview_is_read_only():
     assert d["totals"] and {"dashboard_paise", "ledger_paise"} <= set(d["totals"][0])
     assert any(x["key"] == "calling_window_end" for x in d["config"])
     assert c.get("/sandbox").status_code == 200
+
+
+def test_message_sent_while_the_agent_works_is_accepted_and_handled_next():
+    import threading
+    from opspilot.agent.loop import _lock_for
+    c = client()
+    script({"tool": "wait", "input": {"waiting_for": "x"}})
+    rid = c.post("/api/cases", json={"user": "riya", "text": "Dialer is slow"}).json()["id"]
+    lock = _lock_for(rid)
+    lock.acquire()                       # pretend a turn is running (e.g. waiting on a rate limit)
+    script({"tool": "wait", "input": {"waiting_for": "x"}})
+    out = {}
+    t = threading.Thread(target=lambda: out.update(c.post(f"/api/cases/{rid}/messages",
+                                                          json={"user": "riya", "text": "all agents, since Monday"}).json()))
+    t.start()
+    t.join(0.5)
+    lock.release()                       # current turn ends -> the queued turn runs with the new message
+    t.join(10)
+    assert out == {"ok": True, "queued": True}
+    texts = [m["text"] for m in c.get(f"/api/cases/{rid}", params={"user": "riya"}).json()["messages"]]
+    assert "all agents, since Monday" in texts
+    assert c.get("/favicon.ico").status_code == 200

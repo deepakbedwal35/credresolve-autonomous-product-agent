@@ -151,7 +151,7 @@ class GroqLLM:
         msgs = self._messages(system, messages)
         started = time.perf_counter()
         resp = None
-        rate_waits = 0
+        waited = 0.0
         attempt = 0
         while attempt < 3:
             attempt += 1
@@ -161,13 +161,13 @@ class GroqLLM:
                     max_completion_tokens=settings.max_output_tokens, **self._extra(effort))
                 break
             except self._groq.RateLimitError as exc:
-                # Waits up to max_rate_wait seconds are retried; longer means the quota is used up for now.
-                wait = _retry_seconds(exc)
-                # The daily quota is a rolling window, so a few minutes' wait often frees enough tokens.
-                if rate_waits < 6 and wait <= settings.max_rate_wait:
-                    rate_waits += 1
+                # Wait as the provider asks, up to a total budget per call (settings.max_rate_wait);
+                # beyond that the turn ends and the worker retries the case later.
+                wait = max(_retry_seconds(exc), 2.0)
+                if waited + wait <= settings.max_rate_wait:
+                    waited += wait
                     attempt -= 1
-                    time.sleep(max(wait, 2.0))
+                    time.sleep(wait)
                     continue
                 kind = "tokens-per-day quota" if "per day" in str(exc).lower() else "rate limit"
                 raise LLMError(f"Groq {kind} reached for {self.model}; retry in about {int(wait // 60)} min "

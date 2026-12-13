@@ -12,6 +12,7 @@ See docs/09-evaluation.md.
 """
 import argparse
 import json
+import os
 import shutil
 import statistics
 import subprocess
@@ -197,6 +198,7 @@ def main() -> None:
                 results.append({"case": case["id"], "run": 1, "wall_s": round(time.time() - started, 1), **score(rid, case)})
                 llm.set_llm(None)
     else:
+        settings.max_rate_wait = float(os.environ.get("OPSPILOT_MAX_RATE_WAIT", "600"))  # evals may wait longer
         if settings.llm_backend == "scripted":
             raise SystemExit("live mode needs a real backend: set GROQ_API_KEY in .env (or OPSPILOT_LLM=anthropic)")
         llm.set_llm(None)
