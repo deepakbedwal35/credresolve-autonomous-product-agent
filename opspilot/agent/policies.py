@@ -210,7 +210,8 @@ def _request_approval(conn, req, args) -> Verdict:
         return OK
     target = args.get("target") or {}
     if set(target) != {"key", "value"}:
-        return deny("config_change target must be {\"key\": ..., \"value\": ...}")
+        return deny("config_change needs target={\"key\": <app_config key>, \"value\": <new value>}, "
+                    "e.g. {\"key\": \"calling_window_end\", \"value\": \"21:00\"}; check the keys with query_db")
     try:
         uri = f"file:{settings.sandbox_db}?mode=ro"
         sconn = sqlite3.connect(uri, uri=True)

@@ -333,7 +333,11 @@ def raise_conflict(ctx: Ctx, decision_id: int, new_statement: str, raised_by: st
       "Ask a human to approve something and wait. kind='prd' (a PM approves the latest PRD version) or "
       "'config_change' (an approver/compliance approves changing an application setting; target must be "
       "{\"key\": ..., \"value\": ...}). You never change settings yourself.",
-      {"kind": {"type": "string", "enum": ["prd", "config_change"]}, "summary": S, "target": {"type": "object"}},
+      {"kind": {"type": "string", "enum": ["prd", "config_change"]}, "summary": S,
+       "target": {"type": "object", "description": "Required for config_change: the setting and its proposed value.",
+                  "properties": {"key": {"type": "string", "description": "app_config key, e.g. allow_consented_callbacks"},
+                                 "value": {"type": "string", "description": "proposed new value"}},
+                  "required": ["key", "value"], "additionalProperties": False}},
       ["kind", "summary"], control=WAIT)
 def request_approval(ctx: Ctx, kind: str, summary: str, target: dict | None = None) -> dict:
     with store.db() as conn:
