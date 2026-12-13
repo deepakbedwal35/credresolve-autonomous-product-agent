@@ -22,13 +22,22 @@ def _load_dotenv(path: Path) -> None:
 
 _load_dotenv(ROOT / ".env")
 
-DEFAULT_MODELS = {"groq": "openai/gpt-oss-120b", "anthropic": "claude-opus-5-5", "scripted": "scripted"}
+DEFAULT_MODELS = {
+    "groq": "openai/gpt-oss-120b",
+    "gemini": "gemini-3.5-flash-lite",
+    "anthropic": "claude-opus-5-5",
+    "scripted": "scripted",
+}
 
 
 def _default_backend() -> str:
     if os.environ.get("OPSPILOT_LLM"):
         return os.environ["OPSPILOT_LLM"]
-    return "groq" if os.environ.get("GROQ_API_KEY") else "anthropic"
+    if os.environ.get("GROQ_API_KEY"):
+        return "groq"
+    if os.environ.get("GEMINI_API_KEY"):
+        return "gemini"
+    return "anthropic"
 
 
 def _env(name: str, default: str) -> str:
@@ -50,10 +59,11 @@ class Settings:
     sandbox_log: Path = field(default_factory=lambda: Path(_env(
         "OPSPILOT_SANDBOX_LOG", str(ROOT / "sandbox" / "logs" / "app.log"))))
 
-    # LLM backend: "groq", "anthropic", or "scripted" (replays canned decisions: tests, offline demo).
-    # Defaults to groq when GROQ_API_KEY is set.
+    # LLM backend: "groq", "gemini", "anthropic", or "scripted" (replays canned decisions: tests, offline demo).
+    # Defaults to groq when GROQ_API_KEY is set, or gemini when GEMINI_API_KEY is set.
     llm_backend: str = field(default_factory=_default_backend)
     model: str = field(default_factory=lambda: _env("OPSPILOT_MODEL", DEFAULT_MODELS.get(_default_backend(), "")))
+    gemini_model: str = field(default_factory=lambda: _env("GEMINI_MODEL", DEFAULT_MODELS["gemini"]))
     # Effort per job: the cost/latency lever. Reasoning-heavy work gets more effort.
     effort_agent: str = field(default_factory=lambda: _env("OPSPILOT_EFFORT_AGENT", "high"))
     effort_light: str = field(default_factory=lambda: _env("OPSPILOT_EFFORT_LIGHT", "low"))
@@ -105,6 +115,7 @@ PRICES = {
     "openai/gpt-oss-20b": {"input": 0.10, "output": 0.50, "cache_read": 0.05, "cache_write": 0.10},
     "llama-3.3-70b-versatile": {"input": 0.59, "output": 0.79, "cache_read": 0.59, "cache_write": 0.59},
     "llama-3.1-8b-instant": {"input": 0.05, "output": 0.08, "cache_read": 0.05, "cache_write": 0.05},
+    "gemini-3.5-flash-lite": {"input": 0.10, "output": 0.40, "cache_read": 0.025, "cache_write": 0.10},
     "claude-opus-5-5": {"input": 4.00, "output": 20.00, "cache_read": 0.20, "cache_write": 5.00},
     "claude-sonnet-5-5": {"input": 2.00, "output": 10.00, "cache_read": 0.10, "cache_write": 2.50},
     "claude-haiku-5-5": {"input": 0.10, "output": 0.50, "cache_read": 0.01, "cache_write": 0.125},

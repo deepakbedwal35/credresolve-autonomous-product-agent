@@ -8,7 +8,7 @@ because facts it never asks for never reach it. It uses the same provider as the
 import os
 
 from opspilot.config import settings
-from opspilot.llm import AnthropicLLM, GroqLLM
+from opspilot.llm import AnthropicLLM, FallbackLLM, GeminiLLM, GroqLLM
 
 SIM_SYSTEM = """You are role-playing a business user talking to an internal support assistant.
 Answer the assistant's latest message in one to three short sentences, in plain language, using ONLY the
@@ -21,8 +21,12 @@ class Simulator:
     def __init__(self, persona: str, name: str):
         # On Groq the simulator uses a smaller model, which has its own quota, so it does not
         # consume the agent model's tokens. Override with OPSPILOT_SIM_MODEL.
-        self.llm = (GroqLLM(model=os.environ.get("OPSPILOT_SIM_MODEL", "openai/gpt-oss-20b"))
-                    if settings.llm_backend == "groq" else AnthropicLLM())
+        if settings.llm_backend == "gemini":
+            self.llm = GeminiLLM()
+        else:
+            primary = (GroqLLM(model=os.environ.get("OPSPILOT_SIM_MODEL", "openai/gpt-oss-20b"))
+                       if settings.llm_backend == "groq" else AnthropicLLM())
+            self.llm = FallbackLLM(primary, GeminiLLM()) if os.environ.get("GEMINI_API_KEY") else primary
         self.persona = persona
         self.name = name
 

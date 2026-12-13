@@ -1,11 +1,14 @@
 """LLM clients behind one small interface.
 
-GroqLLM calls open models on Groq (OpenAI-style tool calling). AnthropicLLM calls Claude through
-the official SDK. ScriptedLLM replays canned responses, so the
+GroqLLM calls open models on Groq (OpenAI-style tool calling). GeminiLLM calls Gemini via its
+OpenAI-compatible REST endpoint using httpx. AnthropicLLM calls Claude through
+the official SDK. FallbackLLM tries a primary backend and falls back to another on LLMError.
+ScriptedLLM replays canned responses, so the
 whole platform (policies, persistence, tools, UI) can be tested and demoed without an API key.
 The agent loop only sees LLMResponse, so swapping models or providers touches only this file.
 """
 import json
+import os
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable
@@ -221,6 +224,120 @@ class GroqLLM:
         return (resp.choices[0].message.content or "").strip()
 
 
+class GeminiLLM:
+    """Gemini via its OpenAI-compatible chat completions REST endpoint (uses httpx, no extra SDK)."""
+
+    ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+
+    def __init__(self, model: str | None = None, api_key: str | None = None):
+        self.api_key = api_key or os.environ.get("GEMINI_API_KEY", "")
+        self.model = model or settings.gemini_model
+
+    def _headers(self) -> dict[str, str]:
+        return {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+        }
+
+    def _post(self, payload: dict) -> dict:
+        import httpx
+        if not self.api_key:
+            raise LLMError("GEMINI_API_KEY is not set")
+        try:
+            with httpx.Client(timeout=180.0) as client:
+                resp = client.post(self.ENDPOINT, headers=self._headers(), json=payload)
+        except httpx.HTTPError as exc:
+            raise LLMError(f"Gemini connection error: {exc}") from exc
+        if resp.status_code == 429:
+            raise LLMError(f"Gemini rate limit reached for {self.model}: {resp.text[:300]}")
+        if resp.status_code >= 400:
+            raise LLMError(f"Gemini API error {resp.status_code}: {resp.text[:300]}")
+        try:
+            return resp.json()
+        except ValueError as exc:
+            raise LLMError(f"Gemini returned invalid JSON: {resp.text[:300]}") from exc
+
+    def complete(self, system: str, tools: list[dict], messages: list[dict], effort: str) -> LLMResponse:
+        if faults.consume("llm_down_once"):
+            raise LLMError("injected fault: LLM unavailable")
+        payload = {
+            "model": self.model,
+            "messages": GroqLLM._messages(system, messages),
+            "tools": GroqLLM._tools(tools),
+            "tool_choice": "auto",
+            "max_completion_tokens": settings.max_output_tokens,
+        }
+        started = time.perf_counter()
+        data = self._post(payload)
+        latency = (time.perf_counter() - started) * 1000
+
+        choices = data.get("choices") or []
+        if not choices:
+            raise LLMError("Gemini returned no choices")
+        choice = choices[0]
+        msg = choice.get("message") or {}
+        calls, raw_calls = [], []
+        for tc in msg.get("tool_calls") or []:
+            fn = tc.get("function") or {}
+            raw_args = fn.get("arguments") or "{}"
+            try:
+                args = json.loads(raw_args)
+                if not isinstance(args, dict):
+                    raise ValueError
+            except ValueError:
+                args = {"__invalid_json__": str(raw_args)[:500]}
+            tc_id = tc.get("id") or f"call_{fn.get('name', 'tool')}_{len(calls)}"
+            calls.append(ToolCall(tc_id, fn.get("name", ""), args))
+            raw_calls.append({"id": tc_id, "type": "function",
+                              "function": {"name": fn.get("name", ""), "arguments": raw_args}})
+        content = msg.get("content") or ""
+        raw = {"role": "assistant", "content": content}
+        if raw_calls:
+            raw["tool_calls"] = raw_calls
+        u = data.get("usage") or {}
+        usage = {"input_tokens": u.get("prompt_tokens", 0) or 0, "output_tokens": u.get("completion_tokens", 0) or 0}
+        return LLMResponse(content, calls, "tool_use" if calls else (choice.get("finish_reason") or "stop"),
+                           usage, raw, data.get("model") or self.model, latency)
+
+    def complete_text(self, system: str, user: str, effort: str) -> str:
+        payload = {
+            "model": self.model,
+            "max_completion_tokens": 2000,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+        }
+        data = self._post(payload)
+        choices = data.get("choices") or []
+        if not choices:
+            return ""
+        return ((choices[0].get("message") or {}).get("content") or "").strip()
+
+
+class FallbackLLM:
+    """Calls primary; if it raises LLMError (or any exception for complete_text), falls back to fallback."""
+
+    def __init__(self, primary: Any, fallback: Any):
+        self.primary = primary
+        self.fallback = fallback
+
+    @property
+    def model(self) -> str:
+        return getattr(self.primary, "model", "")
+
+    def complete(self, system: str, tools: list[dict], messages: list[dict], effort: str) -> LLMResponse:
+        try:
+            return self.primary.complete(system, tools, messages, effort)
+        except LLMError as exc:
+            if "injected fault" in str(exc):
+                raise
+            return self.fallback.complete(system, tools, messages, effort)
+
+    def complete_text(self, system: str, user: str, effort: str) -> str:
+        try:
+            return self.primary.complete_text(system, user, effort)
+        except Exception:
+            return self.fallback.complete_text(system, user, effort)
+
+
 Step = dict  # {"tool": name, "input": {...}} or {"text": "..."} or {"tools": [...]}
 
 
@@ -262,7 +379,13 @@ def get_llm():
     global _default
     if _default is None:
         backend = settings.llm_backend
-        _default = ScriptedLLM() if backend == "scripted" else GroqLLM() if backend == "groq" else AnthropicLLM()
+        if backend == "scripted":
+            _default = ScriptedLLM()
+        elif backend == "gemini":
+            _default = GeminiLLM()
+        else:
+            primary = GroqLLM() if backend == "groq" else AnthropicLLM()
+            _default = FallbackLLM(primary, GeminiLLM()) if os.environ.get("GEMINI_API_KEY") else primary
     return _default
 
 
