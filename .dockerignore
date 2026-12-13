@@ -4,3 +4,7 @@ opspilot_data
 .git
 **/__pycache__
 **/.pytest_cache
+.env
+.env.*
+!.env.example
+evals/results

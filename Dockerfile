@@ -12,4 +12,5 @@ RUN git init -q && git add -A && git -c user.name=build -c user.email=build@loca
 
 ENV OPSPILOT_DATA=/app/opspilot_data
 EXPOSE 8000
-CMD ["uvicorn", "opspilot.app:app", "--host", "0.0.0.0", "--port", "8000"]
+# Railway (and most hosts) pass the port in $PORT; 8000 locally.
+CMD ["sh", "-c", "uvicorn opspilot.app:app --host 0.0.0.0 --port ${PORT:-8000}"]

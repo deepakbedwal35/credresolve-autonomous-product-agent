@@ -57,8 +57,17 @@ Set `OPSPILOT_FAULTS` (comma-separated) or POST `/api/admin/faults` as `admin`:
 
 ## Deploy
 
-`render.yaml` is a Render blueprint (Docker + 1 GB disk for the SQLite database). New > Blueprint,
-pick the repo, set `GROQ_API_KEY`. Any Docker host with a persistent volume works the same way.
+Railway (`railway.json`: Dockerfile build, `/health` check):
+1. Push the repo to GitHub. On railway.com: New Project > Deploy from GitHub repo.
+2. Service > Variables: `GROQ_API_KEY` (secret), `OPSPILOT_DATA=/data/opspilot`.
+3. Service > Settings > Volumes: add a volume mounted at `/data` (keeps the SQLite case database
+   across deploys and restarts).
+4. Settings > Networking: Generate Domain. Open it; `/health` should return ok.
+
+Notes: the sandbox (CollectPro) data is re-seeded on every deploy, so approved config changes to the
+sandbox reset with a new deploy; OpsPilot's own cases and audit live on the volume. Any Docker host
+with a persistent volume works the same way. Vercel does not fit (no persistent disk, time-limited
+functions, no background worker): see decision D-019.
 
 ## Docker
 

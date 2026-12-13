@@ -145,3 +145,13 @@ it blocked genuinely different questions on the same topic ("do you have approva
 option do you want?"), which is worse than missing a repeat.
 Lesson: smaller models need more of the behaviour enforced in code; the eval trace showed exactly
 which behaviour.
+
+## D-019: Deploy on Railway (Docker + volume), not Vercel  (2026-12-13)
+Context: OpsPilot needs a persistent SQLite file, agent turns lasting minutes, a background worker
+(follow-ups, crash resume) and git worktrees plus test subprocesses for fixes.
+Considered: Vercel (serverless functions: temporary filesystem, time-limited requests, no always-on
+worker; would need Postgres, a job queue and an external runner: days of rework); Render (works;
+dropped to keep one target); Railway (Dockerfile + volume, no code changes).
+Decision: Railway, using the existing Dockerfile; the app reads $PORT; the volume at /data holds
+OpsPilot's database.
+Revisit if: several replicas are needed (then Postgres + a queue, see limitations).
