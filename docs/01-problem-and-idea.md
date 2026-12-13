@@ -58,9 +58,3 @@ The trap: **the user's words do not decide the type, evidence does.** "Please fi
 - Requirements become a PRD an engineer could build from, with acceptance criteria.
 - Nothing unsafe happens without a human approving it.
 - Every decision can be traced: who/what decided, based on what, when.
-
-## Check yourself
-
-- Why is "create a ticket" not the default outcome?
-- What decides the classification: the user's words or something else?
-- Name the three parts in "the LLM decides, code enforces, the database remembers".

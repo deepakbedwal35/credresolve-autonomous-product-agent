@@ -83,9 +83,3 @@ by changing the connection layer.
 | Process crash mid-case | Every step is saved before the next starts, so the case resumes from the last saved step |
 | Loop runs away | Max steps per turn, max fix attempts, token budget per case → escalate |
 | AI makes a wrong decision | Humans can correct it (feedback); correction is stored and reused (see 07, learning) |
-
-## Check yourself
-
-- Draw the flow of one message from the user to the database, from memory.
-- Why is "don't touch production" enforced in code instead of the prompt?
-- What happens if the server crashes in the middle of an investigation?

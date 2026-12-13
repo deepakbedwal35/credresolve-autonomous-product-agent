@@ -64,9 +64,3 @@ evidence
   #5 read_rules  BR-001 calling hours are a regulatory requirement
 approvals     config_change allow_consented_callbacks=true  approver_role=approver  status=pending
 ```
-
-## Check yourself
-
-- Why is `classifications` a history table instead of a column on `requests`?
-- What stops the AI from overwriting an agreed requirement?
-- Which table answers "how much did this case cost in LLM tokens?"

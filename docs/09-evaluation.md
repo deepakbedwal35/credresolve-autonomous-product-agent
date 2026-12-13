@@ -1,7 +1,7 @@
 # 09. Evaluation: How We Know the AI Is Right
 
 A demo shows the AI *can* work once. Evals show *how often* it works, and catch regressions
-when you change a prompt or model. Interviewers will ask about this directly.
+when you change a prompt or model.
 
 ## How to run
 
@@ -81,9 +81,3 @@ Show the chain:
 3. A human corrects it → `feedback` row → classification appended with "human override".
 4. Next similar case retrieves the correction.
 5. The case is added to the eval set so it can't silently regress.
-
-## Check yourself
-
-- Why are deterministic checks preferred over LLM-as-judge?
-- Why run each case several times?
-- How does a human correction become a test?

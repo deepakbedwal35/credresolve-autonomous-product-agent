@@ -91,17 +91,10 @@ new evidence arrives, the LLM sees a classification that no longer fits, it call
 - Persistence and audit: always done by code after every step.
 - Deciding to merge or change production: never; humans only.
 
-## Changing a workflow live (interview tip)
+## Changing a workflow
 
 Because the order isn't hardcoded, most workflow changes are one of:
 - **Add a rule** in `policies.py` (e.g. "PRDs need two approvers").
 - **Add or change a tool** (e.g. a Slack notifier).
 - **Edit a prompt** (e.g. "always check for duplicates before asking questions").
 Know which of the three each change belongs to.
-
-## Check yourself
-
-- Who runs the tool: the LLM or our code? Why does it matter?
-- What does the LLM see on each step, and why not the full chat history?
-- How does the loop "revisit" a classification without special code?
-- Name three things that are never decided by the LLM.

@@ -79,9 +79,3 @@ can't bypass it. (The agent's own limits are separate: `agent/policies.py`, belo
 
 The protected-rule check was added after an eval run showed a bad run could "fix" the regulatory
 calling window. The scorer caught it; now the policy blocks it too (defence in depth).
-
-## Check yourself
-
-- List three separate reasons the AI cannot change production data.
-- A requester asks the AI to approve its own PRD. Where exactly is that stopped?
-- Why does a fix run in a git worktree instead of the main checkout?

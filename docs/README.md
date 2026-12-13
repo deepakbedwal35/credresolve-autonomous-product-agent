@@ -1,10 +1,7 @@
-# OpsPilot: Learning Guide
+# OpsPilot: Design Docs
 
-These docs explain **how OpsPilot works and why it is built this way**, so you can explain every
-part in the interview, change any workflow live, and debug it when something breaks.
-
-Read them in order. Each file ends with a "Check yourself" section: if you can answer those
-questions without looking, you understand that part.
+These docs explain **how OpsPilot works and why it is built this way**. Read them in order;
+limitations are in [limitations.md](limitations.md).
 
 | # | File | What you learn |
 |---|------|----------------|
@@ -17,9 +14,8 @@ questions without looking, you understand that part.
 | 07 | [Workflows](07-workflows.md) | Requirement gathering, classification, bug fixing, PRDs, follow-ups, learning |
 | 08 | [The 5 demo scenarios](08-scenarios.md) | Step-by-step walkthrough of each mandatory scenario |
 | 09 | [Evaluation](09-evaluation.md) | How we prove the AI makes the right decisions |
-| 10 | [Build plan and checklist](10-build-plan.md) | The order we build in, day by day, with progress boxes |
-| 11 | [Interview prep](11-interview-prep.md) | Likely questions, trade-offs, and how to answer |
 | -- | [Decision log](decision_log.md) | Every approach considered, rejected, chosen, and why (a required deliverable) |
+| -- | [Limitations](limitations.md) | What is out of scope or not yet proven, and why |
 | -- | [Glossary](glossary.md) | Short definitions of every term used here |
 
 ## The one-paragraph summary

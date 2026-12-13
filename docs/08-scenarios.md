@@ -102,9 +102,3 @@ and show the system records the error and recovers or escalates instead of crash
 Show: `fix_attempts` with failing output, the changed hypothesis, the escalation dossier.
 
 ---
-
-## Check yourself
-
-- For each scenario, what is the single most important piece of evidence?
-- In Scenario 3, why must the AI not flip `allow_consented_callbacks` itself?
-- In Scenario 4, what state are the tickets in while the conflict is open?

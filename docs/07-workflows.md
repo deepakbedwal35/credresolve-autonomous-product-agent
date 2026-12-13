@@ -131,11 +131,3 @@ All follow-ups are written to `audit_log`.
 | Conflicting/outdated info | Each item has `valid_from`, `priority` (business rules > docs > old tickets), `superseded_by`. The AI cites which source it used and flags conflicts instead of picking silently |
 
 Note: "learning" means retrieval of past cases and corrections, not retraining the model.
-Be clear about that in the interview.
-
-## Check yourself
-
-- What makes a good follow-up question vs a questionnaire question?
-- In the bug flow, what happens after the 3rd failed test run?
-- Why does the PM behaviour start with "problem, not solution"?
-- How is "learning" implemented without training a model?
