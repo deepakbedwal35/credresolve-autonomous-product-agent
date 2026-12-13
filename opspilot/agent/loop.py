@@ -122,6 +122,7 @@ def _run_turn(request_id: int, trigger: str, detail: str) -> dict:
                 resp = llm.complete(SYSTEM_PROMPT, tools, sent, settings.effort_agent)
             except LLMError as exc:
                 audit.log(request_id, "agent", "llm_error", {"error": str(exc), "step": steps})
+                _tell_model_unavailable(request_id)
                 outcome = "llm_unavailable"
                 _finish(run_id, "failed", steps, f"LLM unavailable: {exc}")
                 return {"outcome": outcome, "steps": steps, "run_id": run_id}
@@ -252,6 +253,19 @@ def _execute(ctx: Ctx, name: str, args: dict) -> tuple[str, bool, str]:
     if error:
         return f"ERROR: {error}", True, CONTINUE
     return _result_text(result), False, spec.control
+
+
+UNAVAILABLE_MSG = ("I can't reach the AI model right now (provider limit or outage). Your messages are saved; "
+                   "I'll pick this case up automatically as soon as it is available again.")
+
+
+def _tell_model_unavailable(request_id: int) -> None:
+    """Say so once, instead of going silent; the worker retries the case later."""
+    with store.db() as conn:
+        last = store.row(conn, "SELECT author, text FROM messages WHERE request_id = ? ORDER BY id DESC LIMIT 1",
+                         (request_id,))
+        if not last or last["text"] != UNAVAILABLE_MSG:
+            actions._msg(conn, request_id, UNAVAILABLE_MSG)
 
 
 def _finish(run_id: int, status: str, steps: int, error: str | None = None) -> None:

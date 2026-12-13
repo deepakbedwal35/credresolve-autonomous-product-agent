@@ -3,6 +3,9 @@
 Identity is a `user` parameter chosen from a role picker (demo users); every action is still
 permission-checked in service.py / rbac.py. Run: uvicorn opspilot.app:app --port 8000
 """
+import os
+import subprocess
+import sys
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -11,10 +14,10 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
-from . import faults, knowledge, service, store, worker
+from . import audit, faults, knowledge, service, store, worker
 from .agent.loop import _lock_for, resume_interrupted
 from .agent.state import summarize_for_api
-from .config import settings
+from .config import ROOT, settings
 from .rbac import Forbidden, can, require
 
 STATIC = Path(__file__).parent / "static"
@@ -214,6 +217,39 @@ def reopen(rid: int, body: Reopen):
 class Faults(BaseModel):
     user: str
     faults: list[str]
+
+
+class UserOnly(BaseModel):
+    user: str
+
+
+_demo_proc = {"p": None}
+
+
+@app.post("/api/admin/load_demo")
+def load_demo(body: UserOnly):
+    """Replay the scripted demo scenarios into this database. Runs as a separate process so its
+    scripted model and injected faults never touch live cases. Uses no model tokens."""
+    require(_user(body.user), "set_faults")
+    p = _demo_proc["p"]
+    if p is not None and p.poll() is None:
+        return {"status": "already running"}
+    log = open(settings.data_dir / "demo.log", "w")
+    env = {**os.environ, "OPSPILOT_LLM": "scripted"}
+    _demo_proc["p"] = subprocess.Popen([sys.executable, "-m", "opspilot.cli", "demo"], cwd=str(ROOT),
+                                       stdout=log, stderr=subprocess.STDOUT, env=env)
+    audit.log(None, f"user:{body.user}", "demo_load_started", {})
+    return {"status": "started"}
+
+
+@app.get("/api/admin/load_demo")
+def load_demo_status(user: str):
+    require(_user(user), "set_faults")
+    p = _demo_proc["p"]
+    path = settings.data_dir / "demo.log"
+    tail = path.read_text()[-3000:] if path.exists() else ""
+    state = "not started" if p is None else "running" if p.poll() is None else f"finished (exit {p.returncode})"
+    return {"status": state, "log_tail": tail}
 
 
 @app.post("/api/admin/faults")

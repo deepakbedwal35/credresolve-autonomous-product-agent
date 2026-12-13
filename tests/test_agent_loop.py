@@ -84,3 +84,22 @@ def test_requester_is_not_asked_for_approval_and_lookups_are_reused():
     blocked = [r["details"] for r in rows if r["action"] == "blocked"]
     assert any("approver role" in b for b in blocked)
     assert q("SELECT COUNT(*) AS n FROM questions WHERE request_id = ?", (rid,))[0]["n"] == 0
+
+
+def test_model_outage_is_told_once_and_retried_by_the_worker(monkeypatch):
+    from opspilot import store, worker
+    from opspilot.agent.loop import UNAVAILABLE_MSG
+    faults.set_faults(["llm_down_once"])
+    script({"tool": "wait", "input": {"waiting_for": "x"}})
+    rid, _ = service.create_request("riya", "Dialer is slow")
+    msgs = [m["text"] for m in q("SELECT text FROM messages WHERE request_id = ?", (rid,))]
+    assert msgs.count(UNAVAILABLE_MSG) == 1
+    # pretend the failure happened 15 minutes ago; the sweep picks the case up again
+    with store.db() as conn:
+        conn.execute("UPDATE agent_runs SET finished_at = '2000-01-01T00:00:00Z' WHERE request_id = ?", (rid,))
+    orig = worker._ago
+    monkeypatch.setattr(worker, "_ago", lambda h: orig(h) if h < 1 else "1999-01-01T00:00:00Z")
+    script({"tool": "wait", "input": {"waiting_for": "x"}})
+    out = worker.sweep()
+    assert out["agent_runs"] == 1
+    assert q("SELECT status FROM agent_runs WHERE request_id = ? ORDER BY id DESC LIMIT 1", (rid,))[0]["status"] == "done"

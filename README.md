@@ -64,6 +64,10 @@ Railway (`railway.json`: Dockerfile build, `/health` check):
    across deploys and restarts).
 4. Settings > Networking: Generate Domain. Open it; `/health` should return ok.
 
+5. Load the demo cases (scripted, no model tokens; runs in a separate process so live cases are
+   untouched): `curl -X POST <url>/api/admin/load_demo -H 'content-type: application/json' -d '{"user":"admin"}'`,
+   progress at `GET <url>/api/admin/load_demo?user=admin`.
+
 Notes: the sandbox (CollectPro) data is re-seeded on every deploy, so approved config changes to the
 sandbox reset with a new deploy; OpsPilot's own cases and audit live on the volume. Any Docker host
 with a persistent volume works the same way. Vercel does not fit (no persistent disk, time-limited

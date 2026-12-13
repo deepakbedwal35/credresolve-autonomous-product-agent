@@ -155,3 +155,11 @@ dropped to keep one target); Railway (Dockerfile + volume, no code changes).
 Decision: Railway, using the existing Dockerfile; the app reads $PORT; the volume at /data holds
 OpsPilot's database.
 Revisit if: several replicas are needed (then Postgres + a queue, see limitations).
+
+## D-020: Never go silent when the model is unavailable  (2026-12-13)
+Context: On the first deployment, Groq's daily quota ran out mid-case; the requester replied twice and
+got no answer (the error was only in the audit log).
+Decision: on a model error the agent posts one "can't reach the AI model, your messages are saved"
+message, and the worker retries cases whose latest run failed for that reason after 10 minutes (for
+up to 48 hours). Demo cases are loaded through an admin endpoint that starts a separate process, so
+its scripted model and injected faults cannot leak into live cases.

@@ -40,3 +40,22 @@ def test_only_admin_can_inject_faults():
     c = client()
     assert c.post("/api/admin/faults", json={"user": "eshan", "faults": ["fail_tests_once"]}).status_code == 403
     assert c.post("/api/admin/faults", json={"user": "admin", "faults": []}).status_code == 200
+
+
+def test_demo_loader_is_admin_only_and_runs_in_a_separate_process(monkeypatch):
+    c = client()
+    import subprocess
+    started = {}
+
+    class FakeProc:
+        returncode = 0
+        def __init__(self, cmd, **kw):
+            started["cmd"], started["env"] = cmd, kw["env"]
+        def poll(self):
+            return 0
+
+    monkeypatch.setattr(subprocess, "Popen", FakeProc)
+    assert c.post("/api/admin/load_demo", json={"user": "riya"}).status_code == 403
+    assert c.post("/api/admin/load_demo", json={"user": "admin"}).json()["status"] == "started"
+    assert started["cmd"][-2:] == ["opspilot.cli", "demo"] and started["env"]["OPSPILOT_LLM"] == "scripted"
+    assert c.get("/api/admin/load_demo", params={"user": "admin"}).json()["status"].startswith("finished")

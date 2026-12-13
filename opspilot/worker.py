@@ -14,6 +14,7 @@ from . import audit, store
 from .agent.loop import run_turn
 
 STALE_HOURS = {"approval": 24, "question": 24}
+RETRY_AFTER_MIN = 10   # wait this long before retrying a case the model could not handle
 
 
 def _ago(hours: float) -> str:
@@ -51,6 +52,14 @@ def sweep(run_agent: bool = True) -> dict:
                                                                f"case #{q['request_id']}: {q['text']}")
                 audit.log(q["request_id"], "worker", "question_reminder", {"question": q["text"]}, conn=conn)
                 sent += 1
+
+        # Cases whose latest run failed because the model was unavailable: retry after a pause.
+        for r in store.rows(conn, """SELECT ar.request_id FROM agent_runs ar
+                                     WHERE ar.id = (SELECT MAX(id) FROM agent_runs WHERE request_id = ar.request_id)
+                                       AND ar.status = 'failed' AND ar.error LIKE 'LLM unavailable%'
+                                       AND ar.finished_at <= ? AND ar.finished_at >= ?""",
+                            (_ago(RETRY_AFTER_MIN / 60), _ago(48))):
+            woke.append((r["request_id"], "the AI model was unavailable earlier; continue the case"))
 
     if run_agent:
         for rid, detail in woke:
