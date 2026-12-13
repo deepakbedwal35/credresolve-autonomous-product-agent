@@ -82,7 +82,7 @@
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-let USERS = [], ME = null, CASE = null, DATA = null, TAB = "overview", POLL = null;
+let USERS = [], ME = null, CASE = null, DATA = null, TAB = "overview", POLL = null, LAST_SIG = "";
 
 async function api(path, opts={}) {
   const r = await fetch(path, {headers:{"Content-Type":"application/json"}, ...opts});
@@ -122,13 +122,17 @@ async function refreshList() {
   $("#notifs").innerHTML = n.slice(0, 12).map(x => `<div class="notif">${x.request_id ? "#" + x.request_id + " · " : ""}${esc(x.text)}</div>`).join("") || "None";
 }
 
-function selectCase(id) { CASE = id; refreshAll(); }
+function selectCase(id) { CASE = id; LAST_SIG = ""; refreshAll(); }
 
 async function refreshCase() {
   clearTimeout(POLL);
   if (!CASE) { $("#chat").innerHTML = `<div class="empty">Select or raise a request.</div>`; $("#side").innerHTML = ""; return; }
-  DATA = await api(`/api/cases/${CASE}?user=${ME}`);
-  renderChat(); renderSide();
+  const fresh = await api(`/api/cases/${CASE}?user=${ME}`);
+  const sig = CASE + "|" + ME + "|" + JSON.stringify(fresh);
+  if (sig !== LAST_SIG) {        // redraw only when something changed, so open sections stay open
+    LAST_SIG = sig; DATA = fresh;
+    renderChat(); renderSide();
+  }
   POLL = setTimeout(refreshCase, DATA.agent_running ? 1500 : 5000);
 }
 
@@ -150,9 +154,36 @@ function renderChat() {
 
 const TABS = [["overview","Overview"],["evidence","Evidence"],["fixes","Fixes & PRs"],["prd","PRD"],["approvals","Approvals & tickets"],["audit","Audit"]];
 
+// Remember what the user opened, scrolled or typed in the side pane, and put it back after a redraw.
+function paneState() {
+  const pane = $("#pane"); if (!pane) return null;
+  const seen = {}, open = new Set();
+  pane.querySelectorAll("details").forEach(d => {
+    const k = (d.querySelector("summary")?.textContent || "") + "#" + (seen[d.querySelector("summary")?.textContent] = (seen[d.querySelector("summary")?.textContent] || 0) + 1);
+    if (d.open) open.add(k);
+  });
+  const values = {};
+  pane.querySelectorAll("input[id], textarea[id], select[id]").forEach(el => values[el.id] = el.value);
+  return {tab: TAB, open, values, scroll: pane.scrollTop};
+}
+
+function restorePane(st) {
+  const pane = $("#pane"); if (!st || !pane || st.tab !== TAB) return;
+  const seen = {};
+  pane.querySelectorAll("details").forEach(d => {
+    const t = d.querySelector("summary")?.textContent || "";
+    seen[t] = (seen[t] || 0) + 1;
+    if (st.open.has(t + "#" + seen[t])) d.open = true;
+  });
+  Object.entries(st.values).forEach(([id, v]) => { const el = document.getElementById(id); if (el && v) el.value = v; });
+  pane.scrollTop = st.scroll;
+}
+
 function renderSide() {
+  const st = paneState();
   $("#side").innerHTML = `<div class="tabs">${TABS.map(([k,l]) => `<div class="tab ${TAB===k?"on":""}" onclick="TAB='${k}';renderSide()">${l}</div>`).join("")}</div><div class="pane" id="pane"></div>`;
   ({overview, evidence, fixes, prd, approvals, audit})[TAB]();
+  restorePane(st);
 }
 
 function overview() {
