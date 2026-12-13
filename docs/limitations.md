@@ -52,8 +52,10 @@ integrations (Jira, Slack, GitHub merge). Those were deliberately kept minimal; 
   Other behaviours of this kind will surface in further live runs.
 - **Learning is retrieval, not training.** Past cases and human corrections are found by keyword
   search (FTS5). Paraphrased requests with no shared words may not match; embeddings would help.
-- **Duplicate detection is word overlap** across recent cases. Good enough for obvious repeats; it will
-  miss duplicates described very differently.
+- **Duplicate detection is key-word overlap.** On every turn the system lists existing cases sharing at
+  least half the key words ("Possible duplicates" in the case file and the UI header); the model decides
+  whether it is the same problem. Rephrasings with different words ("totals not matching ledger" vs
+  "incorrect numbers") are missed; embeddings would catch them.
 - **Repeated-question detection is wording similarity** (>85%). A rephrased repeat can get through;
   matching on shared key words was tried and rejected because it blocked different questions.
 - **Requirement conflicts are detected by the model.** The policy layer guarantees an agreed decision is

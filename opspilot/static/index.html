@@ -140,7 +140,10 @@ function renderChat() {
   const r = DATA.request;
   const keep = $("#reply")?.value || "";
   $("#chat").innerHTML = `
-    <div class="head"><b>#${r.id} ${esc(r.title)}</b><div class="meta">${pill(r.type)} status: <b>${esc(r.status)}</b> · requester ${esc(r.requester)} · cost $${DATA.cost.toFixed(4)}</div></div>
+    <div class="head"><b>#${r.id} ${esc(r.title)}</b><div class="meta">${pill(r.type)} status: <b>${esc(r.status)}</b> · requester ${esc(r.requester)} · cost $${DATA.cost.toFixed(4)}</div>
+      ${r.duplicate_of ? `<div class="meta">Duplicate of <b>#${r.duplicate_of}</b>: you are now following that case.</div>` : ""}
+      ${(DATA.possible_duplicates || []).length ? `<div class="meta">Similar existing cases: ${DATA.possible_duplicates.map(d =>
+        `<b>#${d.id}</b> ${esc(d.title)} (${esc(d.status)})`).join(" · ")}</div>` : ""}</div>
     <div class="msgs" id="msgs">${DATA.messages.map(m => `
       <div class="msg ${m.author === "agent" ? "agent" : (m.author === ME ? "me" : "")}"><div class="who">${esc(m.author === "agent" ? "OpsPilot" : m.author)} · ${esc(m.created_at)}</div>${esc(m.text)}</div>`).join("")}
     </div>

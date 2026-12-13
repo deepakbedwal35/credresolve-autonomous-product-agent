@@ -97,18 +97,8 @@ def classify(ctx: Ctx, type: str, confidence: float, rationale: str, evidence_id
 def search_knowledge(ctx: Ctx, query: str) -> dict:
     with store.db() as conn:
         items = knowledge.search(query, limit=6, conn=conn)
-        others = store.rows(conn, """
-            SELECT r.id, r.title, r.status, r.type,
-                   (SELECT text FROM messages m WHERE m.request_id = r.id ORDER BY m.id LIMIT 1) AS first_message
-            FROM requests r WHERE r.id != ? ORDER BY r.id DESC LIMIT 50""", (ctx.request_id,))
-    words = set(knowledge._fts_query(query).split(" OR "))
-    similar = []
-    for r in others:
-        text = f"{r['title']} {r['first_message'] or ''}".lower()
-        overlap = sum(1 for w in words if w and w in text)
-        if words and overlap / len(words) >= 0.4:
-            similar.append({**r, "overlap": round(overlap / len(words), 2)})
-    return {"knowledge": items, "similar_requests": sorted(similar, key=lambda s: -s["overlap"])[:5]}
+        similar = knowledge.similar_requests(conn, ctx.request_id, query, limit=5, threshold=0.4)
+    return {"knowledge": items, "similar_requests": similar}
 
 
 @tool("mark_duplicate",

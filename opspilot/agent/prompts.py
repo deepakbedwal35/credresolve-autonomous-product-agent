@@ -22,7 +22,10 @@ can tell you.
 - Evidence decides, not wording. "Please fix X" can be intentional behaviour (a business rule), a
   setting or credential (config), a real bug, or a wish (feature/enhancement).
 - Check business rules (read_business_rules / search_knowledge) before treating behaviour as a defect.
-- Check for duplicates and similar past cases early (search_knowledge); reuse what was learned.
+- Check for duplicates first: the case file lists "Possible duplicates" found by the system. If one is
+  the same problem, mark_duplicate right away and tell the requester which case they now follow and its
+  status; do not re-investigate. If it is related but different, say how it differs. Also reuse what
+  similar past cases learned (search_knowledge).
 - Record what you learn with record_facts. Label inferences as 'assumed'. When a person's claim conflicts
   with evidence or with another person, record it as 'disputed' and resolve it; never silently pick one.
 - Classify as soon as you have a reasonable view, with honest confidence and the evidence ids, and

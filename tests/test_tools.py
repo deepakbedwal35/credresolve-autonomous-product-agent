@@ -1,6 +1,7 @@
 """The investigation tools are read-only by construction."""
 import pytest
 
+from conftest import script
 from opspilot.tools import investigate
 from opspilot.tools.investigate import ToolError
 
@@ -45,3 +46,19 @@ def test_call_api_reproduces_dashboard_mismatch():
     dash = investigate.call_api("/api/dashboard/collections", {"date": "2026-12-10"})["body"]
     ledger = investigate.call_api("/api/reports/ledger", {"date": "2026-12-10"})["body"]
     assert dash["total_paise"] != ledger["total_paise"]
+
+
+def test_duplicate_candidates_are_found_and_shown_in_the_case_file():
+    from opspilot import knowledge, service, store
+    from opspilot.agent.state import render_case
+    script({"tool": "wait", "input": {"waiting_for": "x"}})
+    first, _ = service.create_request("riya", "The collection dashboard is showing incorrect numbers.")
+    script({"tool": "wait", "input": {"waiting_for": "x"}})
+    second, _ = service.create_request("omar", "Collection dashboard numbers are wrong and incorrect")
+    script({"tool": "wait", "input": {"waiting_for": "x"}})
+    other, _ = service.create_request("omar", "We need an option to download reports.")
+    with store.db() as conn:
+        found = knowledge.similar_requests(conn, second, "Collection dashboard numbers are wrong and incorrect")
+        assert [d["id"] for d in found] == [first]
+        assert f"case #{first}" in render_case(conn, second)
+        assert "Possible duplicates" not in render_case(conn, other)

@@ -118,6 +118,14 @@ def render_case(conn, rid: int) -> str:
         out += [f"- on {f['target']} by {f['given_by']}: {f['correction']}" for f in c["feedback"]]
 
     first = msgs[0]["text"] if msgs else ""
+    if not r["duplicate_of"]:
+        dups = knowledge.similar_requests(conn, rid, f"{r['title']} {first}")
+        if dups:
+            out.append("\n## Possible duplicates (existing cases with the same key words; check these FIRST)")
+            out += [f"- case #{d['id']} [{d['status']}, {d['type'] or 'unclassified'}] by {d['requester']}: "
+                    f"\"{d['title']}\" (match {d['score']})" for d in dups]
+            out.append("If one describes the same problem, call mark_duplicate (the requester will follow that "
+                       "case); if it is related but different, say how it differs and continue.")
     related = knowledge.search(f"{r['title']} {first}", limit=3 if settings.compact else 4, conn=conn)
     corrections = knowledge.search(f"{r['title']} {first}", limit=3, kinds=["feedback"], conn=conn)
     if related or corrections:
@@ -144,4 +152,7 @@ def summarize_for_api(conn, rid: int) -> dict:
         t["decision_ids"] = json.loads(t["decision_ids"])
     for x in c["classifications"]:
         x["evidence_ids"] = json.loads(x["evidence_ids"])
+    r = c["request"]
+    first = c["messages"][0]["text"] if c["messages"] else ""
+    c["possible_duplicates"] = [] if r["duplicate_of"] else knowledge.similar_requests(conn, rid, f"{r['title']} {first}")
     return c
